@@ -1,0 +1,152 @@
+{
+  "before": {
+    "archer_y": 365,
+    "axis": 0,
+    "balloons": [
+      {
+        "id": 0,
+        "kind": 1,
+        "speed": 45,
+        "x": 320,
+        "y": 161
+      },
+      {
+        "id": 1,
+        "kind": 0,
+        "speed": 51,
+        "x": 590,
+        "y": 260.199462890625
+      },
+      {
+        "id": 2,
+        "kind": 1,
+        "speed": 57,
+        "x": 860,
+        "y": 359.39892578125
+      },
+      {
+        "id": 3,
+        "kind": 2,
+        "speed": 63,
+        "x": 1130,
+        "y": 134.599731445312
+      }
+    ],
+    "focused": true,
+    "level": 0,
+    "offers": [],
+    "phase": 1,
+    "quiver": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "results": [],
+    "score": 0,
+    "selected": 0,
+    "shot": false,
+    "time": 1793869378.949
+  },
+  "away": {
+    "archer_y": 319.666666666667,
+    "axis": 0,
+    "balloons": [
+      {
+        "id": 0,
+        "kind": 1,
+        "speed": 45,
+        "x": 320,
+        "y": 155
+      },
+      {
+        "id": 1,
+        "kind": 0,
+        "speed": 51,
+        "x": 590,
+        "y": 253.3994140625
+      },
+      {
+        "id": 2,
+        "kind": 1,
+        "speed": 57,
+        "x": 860,
+        "y": 351.798828125
+      },
+      {
+        "id": 3,
+        "kind": 2,
+        "speed": 63,
+        "x": 1130,
+        "y": 126.19970703125
+      }
+    ],
+    "focused": false,
+    "level": 0,
+    "offers": [],
+    "phase": 1,
+    "quiver": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "results": [],
+    "score": 0,
+    "selected": 0,
+    "shot": false,
+    "time": 1793869383.866
+  },
+  "returned": {
+    "archer_y": 319.666666666667,
+    "axis": 0,
+    "balloons": [
+      {
+        "id": 0,
+        "kind": 1,
+        "speed": 45,
+        "x": 320,
+        "y": 116
+      },
+      {
+        "id": 1,
+        "kind": 0,
+        "speed": 51,
+        "x": 590,
+        "y": 209.199096679688
+      },
+      {
+        "id": 2,
+        "kind": 1,
+        "speed": 57,
+        "x": 860,
+        "y": 302.398193359375
+      },
+      {
+        "id": 3,
+        "kind": 2,
+        "speed": 63,
+        "x": 1130,
+        "y": 603.700317382812
+      }
+    ],
+    "focused": true,
+    "level": 0,
+    "offers": [],
+    "phase": 1,
+    "quiver": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "results": [],
+    "score": 0,
+    "selected": 0,
+    "shot": false,
+    "time": 1793869395.816
+  }
+}

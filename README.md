@@ -4,7 +4,7 @@
 
 ## 試玩
 
-- **Windows**　執行 `build/windows/Windstring.exe`。
+- **Windows**　執行 `build/windows/Windstring-new.exe`（重新匯出的新版）。
 - **Chrome**　從專案目錄執行 `python -m http.server 8765 --bind 127.0.0.1 --directory build/web`，再開啟 [本機試玩頁](http://127.0.0.1:8765/)。
 - **操作**　W／S 或 ↑／↓ 移動，滑鼠向右瞄準，左鍵射擊。按 1–5 或點下方箭筒選箭。Enter 可按下已聚焦的選項。
 - **瞄準提示**　氣球持續往上移動。箭矢約需 2.2 秒橫越靶場，距離越遠，越要瞄準氣球即將飛到的位置。金球和標記球各 20 分。爆裂球能帶動附近的球，標記球讓同一箭後續破裂的球各多 5 分。
@@ -17,6 +17,7 @@
 New-Item -ItemType Directory -Force build/windows,build/web | Out-Null
 godot --headless --editor --path . --import
 godot --headless --path . --script res://tests/verify.gd
+godot --headless --path . --script res://tests/verify_scene.gd
 godot --headless --path . --export-release "Windows Desktop" build/windows/Windstring.exe
 godot --headless --path . --export-release Web build/web/index.html
 Copy-Item assets/OFL.txt,assets/Godot-LICENSE.txt,assets/Godot-COPYRIGHT.txt build/windows/
@@ -28,6 +29,10 @@ Copy-Item assets/OFL.txt,assets/Godot-LICENSE.txt,assets/Godot-COPYRIGHT.txt bui
 ## 驗收紀錄
 
 - 慢速箭與新版整備面板已在桌面 Chrome 試射。固定場次 2 通過前兩關，在第二關選球後選鍍金符文、裝到第 5 格，第三關命中金球得 25 分，結算顯示符文加成 5 分。Godot 同場次規則測試通關，分數為 30／70／85。
+- 本機已同步遠端 `a9c435e` 並重新匯出 Windows 與 Web。以下本機自主驗收紀錄及 `docs/evidence/` 對應先前版本，不能作為新版球池、符文整備與慢速箭的驗收證據。舊 Windows 程式執行中，因此新版暫存為 `Windstring-new.exe`。
+- 先前版本驗收追蹤見 [雙平台驗收](docs/DUAL_PLATFORM_ACCEPTANCE_20261105.md)：兩版曾取得正常速度三關通關、勝敗重開及動態縮放後命中證據，Chrome 真正分頁切換亦已補驗。三位首次真人試玩依使用者指示改為選做。
+
+- 2026-11-05 於 `D:\project\arrow` 重建 Windows 正式版並執行自主視窗驗收；規則測試 0 失敗，正常速度小視窗選箭、五箭落空與失敗重開通過。慢速模式實際操作至第三關 70/80 分。正常速度通關、按住移動鍵切換視窗與動態縮放命中仍待補驗；詳見 [Windows 本次驗收](docs/WINDOWS_ACCEPTANCE_20261105.md)。
 
 - 自動測試通過最後一箭達標、五箭落空、目標耗盡、重開、氣球繞回、快速箭碰撞、連鎖去重及固定場次重現。
 - 舊版獎勵規則下，場次 1 的兩種構築都以 40／60／80 分通關。一組選氣球池與特殊箭，另一組使用普通箭搭配兩種符文，第三關取得 10 分符文加成。
@@ -38,3 +43,22 @@ Copy-Item assets/OFL.txt,assets/Godot-LICENSE.txt,assets/Godot-COPYRIGHT.txt bui
 - 新版 Windows 執行檔以 960×540 和 OpenGL 正常啟動。Godot 場景測試通過勝敗、重開和模擬焦點切換。Windows 匯出版的實際視窗操作，以及三位首次接觸的玩家試玩，仍待驗收。
 
 字型採用 Noto Sans TC，授權見 `assets/OFL.txt`。
+
+## 自主驗收工具
+
+Windows 可用 `build/windows/Windstring.exe -- --seed 1 --acceptance-log D:/project/arrow/build/windows/telemetry.jsonl` 啟用唯讀診斷。未傳參數時不寫入診斷紀錄；場次與診斷參數可並用，不會調整規則或時間倍率。
+
+匯出 Web 後，執行 `node tests/prepare-web-acceptance.cjs` 產生額外驗收入口，再執行 `node tests/serve-web.cjs`。一般試玩使用 `http://127.0.0.1:8765/`；驗收入口使用 `http://127.0.0.1:8765/acceptance.html`，固定場次 1 並輸出 `ACCEPTANCE` console 訊息、提供 Canvas 外的離焦按鈕。
+
+封包場景檢查須從匯出目錄執行，避免來源目錄覆蓋封包檔案檢查：
+
+```powershell
+Push-Location build/windows
+godot --headless --path . --main-pack ./Windstring.exe --script D:/project/arrow/tests/verify_scene.gd -- --packed
+Pop-Location
+Push-Location build/web
+godot --headless --path . --main-pack ./index.pck --script D:/project/arrow/tests/verify_scene.gd -- --packed
+Pop-Location
+```
+
+以上驗證使用 Godot 讀取實際封包內的場景，不能代替真實視窗或首次玩家驗收。完成建置與檢查後，可執行 `node tests/record-artifacts.cjs` 保存來源／產物雜湊與測試紀錄；續接時使用 `node tests/check-artifacts.cjs` 核對現有檔案與已記錄證據是否一致。重新建置後必須取得相應驗收證據，不能只更新雜湊就宣稱通過。

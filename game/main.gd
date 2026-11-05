@@ -9,6 +9,9 @@ var run := Run.new()
 var arena := Arena.new()
 var hud := Hud.new()
 var focused := true
+var acceptance_log: FileAccess
+var acceptance_console := false
+var acceptance_elapsed := 0.0
 
 func _ready() -> void:
 	_bind_key(&"archer_up", KEY_W)
@@ -36,8 +39,40 @@ func _ready() -> void:
 	hud.refresh()
 	# A fixed seed is useful for reproducing a balance issue in the editor.
 	var args := OS.get_cmdline_user_args()
-	if args.size() == 2 and args[0] == "--seed" and args[1].is_valid_int():
-		run.start(args[1].to_int())
+	for index in args.size() - 1:
+		if args[index] == "--seed" and args[index + 1].is_valid_int():
+			run.start(args[index + 1].to_int())
+		if args[index] == "--acceptance-log":
+			if OS.has_feature("web"):
+				acceptance_console = args[index + 1] == "console"
+			else:
+				acceptance_log = FileAccess.open(args[index + 1], FileAccess.WRITE)
+				if acceptance_log == null:
+					push_error("Cannot open acceptance log: %s" % args[index + 1])
+
+func _process(delta: float) -> void:
+	if acceptance_log == null and not acceptance_console:
+		return
+	acceptance_elapsed += delta
+	if acceptance_elapsed < 0.05:
+		return
+	acceptance_elapsed = 0.0
+	var balloons: Array[Dictionary] = []
+	for balloon in run.field.active:
+		balloons.append({"id": balloon.id, "kind": balloon.kind,
+			"x": balloon.pos.x, "y": balloon.pos.y, "speed": balloon.speed})
+	var snapshot := JSON.stringify({"time": Time.get_unix_time_from_system(),
+		"phase": run.phase, "level": run.level, "score": run.score,
+		"results": run.results, "focused": focused, "archer_y": run.archer_y,
+		"axis": Input.get_axis(&"archer_up", &"archer_down"),
+		"selected": run.selected, "quiver": run.quiver,
+		"slot_runes": run.slot_runes, "pending_rune": run.pending_rune,
+		"shot": run.shot != null, "balloons": balloons})
+	if acceptance_console:
+		print("ACCEPTANCE ", snapshot)
+	else:
+		acceptance_log.store_line(snapshot)
+		acceptance_log.flush()
 
 func _bind_key(action: StringName, key: Key) -> void:
 	if not InputMap.has_action(action):

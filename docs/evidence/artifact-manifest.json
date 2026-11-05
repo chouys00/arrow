@@ -1,0 +1,76 @@
+{
+  "createdAt": "2026-11-05T09:14:53.631Z",
+  "engine": "4.7.1.stable.official.a13da4feb",
+  "files": [
+    {
+      "file": "project.godot",
+      "bytes": 446,
+      "sha256": "48244f74dff680fa4b79343d6b06b07bbdb161e9a6b6d462482aeecd8132be91"
+    },
+    {
+      "file": "main.tscn",
+      "bytes": 164,
+      "sha256": "79302b4828ad88b5ba533d196bd85fd0713c1071144cfb5267828d0126007f60"
+    },
+    {
+      "file": "export_presets.cfg",
+      "bytes": 599,
+      "sha256": "f9cf880c02ce2c87fcdbd9c2692044d596a672e3ffb8cd5d1d206dbb691830c1"
+    },
+    {
+      "file": "game/arena.gd",
+      "bytes": 4480,
+      "sha256": "24cbb3c0705d43df096c04d8e48ed33bbb1cc4b4e2ab1022f2e1fd40e67e0b38"
+    },
+    {
+      "file": "game/balloons.gd",
+      "bytes": 1646,
+      "sha256": "092ef10d2632730fe82da5f0a2464aa1a543450f990492657645fc3878c980df"
+    },
+    {
+      "file": "game/hud.gd",
+      "bytes": 7555,
+      "sha256": "a14df4c49a9506e6d8d7e4bd476665f651b8532ae68d602664ca72dab997b378"
+    },
+    {
+      "file": "game/main.gd",
+      "bytes": 3757,
+      "sha256": "6b90b51a717aa246a54c956c4b9e9c49dca9db8b2cfc7c72f6941a0fec842c4c"
+    },
+    {
+      "file": "game/rules.gd",
+      "bytes": 853,
+      "sha256": "44f917bbf9d5e871e43f75495ddbfed20c3a8f31fb5da072d61682cbe8a22891"
+    },
+    {
+      "file": "game/run.gd",
+      "bytes": 4187,
+      "sha256": "8f1a2f3d18574a6aa83dbc3ad15a419e3de947bfc0b48dfec087eb055add47bf"
+    },
+    {
+      "file": "game/shot.gd",
+      "bytes": 1742,
+      "sha256": "f64b55fa74752f00c249a36a24b10917697de063cad9f9236c32a2cedf8a4ce2"
+    },
+    {
+      "file": "build/windows/Windstring.exe",
+      "bytes": 118133992,
+      "sha256": "ccbaab16ee05029a6fe65e30cb2d78dec41cc8c3b38a740d045d31c7626c7b49"
+    },
+    {
+      "file": "build/web/index.pck",
+      "bytes": 8921816,
+      "sha256": "b5ebafea0e97d7aebdfcaff794fb36f03c853c02c60d6f8200c3d3817a5ef945"
+    },
+    {
+      "file": "build/web/index.js",
+      "bytes": 279815,
+      "sha256": "68586d6daafc93c6e697b3fb258976874aa7459b8931165ebb1dc3c9614cc42c"
+    },
+    {
+      "file": "build/web/index.wasm",
+      "bytes": 39513091,
+      "sha256": "35116f68540ac41acf7d71ea457added91b5e960a9cca3e2acc72918eaf01277"
+    }
+  ]
+}

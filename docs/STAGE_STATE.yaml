@@ -1,5 +1,5 @@
 schema_version: 4
-plan_revision: 2
+plan_revision: 3
 profile: lean
 stage_sequence: [A1, A2, A3, A4]
 active_stage: A4
@@ -11,13 +11,13 @@ checkpoint_policy: record-only
 blocking_acceptance_open: true
 workflow:
   run_id: windstring-demo-20261105
-  status: running
+  status: blocked
   authorized_stages: [A1, A2, A3, A4]
   authorization_source: "使用者在本對話明確要求執行此計畫。"
   auto_continue: false
   new_task_per_stage: true
-  completed_stages: [A2, A3]
-  stop_reason: null
+  completed_stages: [A1, A2, A3]
+  stop_reason: "僅剩 Windows 完整原生持續按鍵切換操作證據；Chrome 真正切換分頁已補驗。使用者已將 REQ-006 三位首次玩家試玩改為選做，不再阻擋放行。"
 model_policy:
   strategy: lowest-sufficient
   authorization_source: null
@@ -45,4 +45,4 @@ documents:
   log: null
   decisions: docs/DECISIONS.md
   handoff: docs/NEXT_TASK_HANDOFF.md
-  acceptance: null
+  acceptance: docs/DUAL_PLATFORM_ACCEPTANCE_20261105.md

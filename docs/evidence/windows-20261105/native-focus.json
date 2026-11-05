@@ -1,0 +1,103 @@
+{
+  "away": {
+    "archer_y": 365,
+    "axis": 0,
+    "balloons": [
+      {
+        "id": 1,
+        "kind": 0,
+        "speed": 51,
+        "x": 590,
+        "y": 457.152923583984
+      },
+      {
+        "id": 2,
+        "kind": 1,
+        "speed": 57,
+        "x": 860,
+        "y": 128.295639038086
+      },
+      {
+        "id": 3,
+        "kind": 0,
+        "speed": 63,
+        "x": 1130,
+        "y": 491.501586914063
+      },
+      {
+        "id": 4,
+        "kind": 0,
+        "speed": 45,
+        "x": 320,
+        "y": 527.5
+      }
+    ],
+    "focused": false,
+    "level": 0,
+    "offers": [],
+    "phase": 1,
+    "quiver": [
+      0,
+      0,
+      0,
+      0,
+      -1
+    ],
+    "results": [],
+    "score": 10,
+    "selected": 0,
+    "shot": false,
+    "time": 1793869634.246
+  },
+  "returned": {
+    "archer_y": 365,
+    "axis": 0,
+    "balloons": [
+      {
+        "id": 1,
+        "kind": 0,
+        "speed": 51,
+        "x": 590,
+        "y": 368.752288818359
+      },
+      {
+        "id": 2,
+        "kind": 1,
+        "speed": 57,
+        "x": 860,
+        "y": 494.048278808594
+      },
+      {
+        "id": 3,
+        "kind": 0,
+        "speed": 63,
+        "x": 1130,
+        "y": 258.404296875
+      },
+      {
+        "id": 4,
+        "kind": 0,
+        "speed": 45,
+        "x": 320,
+        "y": 511.75
+      }
+    ],
+    "focused": true,
+    "level": 0,
+    "offers": [],
+    "phase": 1,
+    "quiver": [
+      0,
+      0,
+      0,
+      0,
+      -1
+    ],
+    "results": [],
+    "score": 10,
+    "selected": 0,
+    "shot": false,
+    "time": 1793869646.93
+  },
+  "method": "Up+Alt_L+Tab chord, then Raise; sustained hold not established"
+}
