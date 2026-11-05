@@ -1,0 +1,48 @@
+schema_version: 4
+plan_revision: 2
+profile: lean
+stage_sequence: [A1, A2, A3, A4]
+active_stage: A4
+stage_status: implementation_complete
+gate_result: CONCERNS
+next_stage: null
+handoff_mode: continue-current-work
+checkpoint_policy: record-only
+blocking_acceptance_open: true
+workflow:
+  run_id: windstring-demo-20261105
+  status: running
+  authorized_stages: [A1, A2, A3, A4]
+  authorization_source: "使用者在本對話明確要求執行此計畫。"
+  auto_continue: false
+  new_task_per_stage: true
+  completed_stages: [A2, A3]
+  stop_reason: null
+model_policy:
+  strategy: lowest-sufficient
+  authorization_source: null
+  approved_stage_models: []
+  catalog_source: "本對話開發環境提供的模型清單"
+  catalog_checked_at: null
+  candidates: []
+handoff:
+  id: null
+  status: none
+  source_stage: null
+  target_stage: null
+  destination_thread_id: null
+  model: null
+  thinking: null
+  model_reason: null
+execution:
+  mode: sequential
+  active_parallel_group: null
+  max_workers: 3
+documents:
+  spec: docs/PROJECT_SPEC.md
+  roadmap: docs/PROJECT_ROADMAP.md
+  status: null
+  log: null
+  decisions: docs/DECISIONS.md
+  handoff: docs/NEXT_TASK_HANDOFF.md
+  acceptance: null
