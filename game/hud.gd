@@ -5,10 +5,13 @@ const Run = preload("res://game/run.gd")
 const CREAM := Color("#f3e3ba")
 const MUTED := Color("#a5bcb1")
 const AMBER := Color("#f5c56c")
+const BALL_SYMBOLS := ["◆", "×", "+"]
+const BALL_EFFECTS := ["每顆 20 分", "炸開附近氣球", "每顆 20 分，同一箭後續破球多 5 分"]
 
 signal start_requested
 signal slot_requested(slot: int)
-signal reward_requested(category: int)
+signal reward_requested(option: int)
+signal rune_slot_requested(slot: int)
 
 var run: Run
 var screen := Control.new()
@@ -17,10 +20,12 @@ var status: Label
 var footer: Label
 var overlay: ColorRect
 var panel: VBoxContainer
+var progress: Label
 var heading: Label
 var detail: Label
 var slots: Array[Button] = []
 var rewards: Array[Button] = []
+var rune_slots: Array[Button] = []
 var start: Button
 
 func _ready() -> void:
@@ -68,25 +73,47 @@ func _ready() -> void:
 	var center := CenterContainer.new()
 	overlay.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var frame := PanelContainer.new()
+	var frame_style := _box(Color("#10282a"), Color("#4f6b60"))
+	frame_style.border_color = Color("#98835a")
+	frame_style.set_border_width(SIDE_TOP, 3)
+	for side in [SIDE_LEFT, SIDE_RIGHT]:
+		frame_style.set_content_margin(side, 34)
+	for side in [SIDE_TOP, SIDE_BOTTOM]:
+		frame_style.set_content_margin(side, 24)
+	frame.add_theme_stylebox_override("panel", frame_style)
+	center.add_child(frame)
 	panel = VBoxContainer.new()
-	panel.add_theme_constant_override("separation", 18)
-	panel.custom_minimum_size.x = 840
-	center.add_child(panel)
-	heading = _label("", 48, CREAM)
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	panel.add_theme_constant_override("separation", 14)
+	panel.custom_minimum_size.x = 810
+	frame.add_child(panel)
+	progress = _label("", 18, AMBER)
+	panel.add_child(progress)
+	heading = _label("", 42, CREAM)
 	panel.add_child(heading)
 	detail = _label("", 21, MUTED)
-	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	panel.add_child(detail)
 	var choices := VBoxContainer.new()
 	choices.add_theme_constant_override("separation", 8)
 	panel.add_child(choices)
 	for category in 3:
 		var choice := _button("")
-		choice.custom_minimum_size.y = 54
+		choice.custom_minimum_size.y = 57
+		choice.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		choice.pressed.connect(func() -> void: reward_requested.emit(category))
 		choices.add_child(choice)
 		rewards.append(choice)
+	var equip_row := HBoxContainer.new()
+	equip_row.add_theme_constant_override("separation", 8)
+	panel.add_child(equip_row)
+	for slot in Rules.ARROWS:
+		var button := _button("")
+		button.custom_minimum_size.y = 78
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(func() -> void: rune_slot_requested.emit(slot))
+		equip_row.add_child(button)
+		rune_slots.append(button)
 	start = _button("開始試射")
 	start.custom_minimum_size = Vector2(240, 58)
 	start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -95,47 +122,81 @@ func _ready() -> void:
 
 func refresh() -> void:
 	var playing := run.phase == Run.Phase.SHOOTING
-	var choosing := run.phase == Run.Phase.REWARD
+	var choosing_ball := run.phase == Run.Phase.REWARD
+	var choosing_rune := run.phase == Run.Phase.RUNE_REWARD
+	var equipping := run.phase == Run.Phase.RUNE_SLOT
+	var choosing := choosing_ball or choosing_rune
 	overlay.visible = not playing
 	header.text = "第 %d / 3 關　　%d / %d 分" % [run.level + 1, run.score, Rules.GOALS[run.level]]
-	var rune_names: PackedStringArray = []
-	for rune in run.runes:
-		rune_names.append(Rules.RUNE_NAMES[rune])
-	var build := "符文：%s" % "、".join(rune_names) if not rune_names.is_empty() else "尚無符文"
-	status.text = "氣球剩餘 %02d　·　箭矢 %d / %d\n%s" % [
+	status.text = "氣球剩餘 %02d　·　箭矢 %d / %d" % [
 		run.field.active.size() + run.field.queue.size(), run.quiver.size() - run.quiver.count(-1),
-		Rules.ARROWS, build]
-	footer.text = "W/S 或 ↑↓ 移動　｜　左鍵射擊\n%s" % (
-		"上一箭 +%d 分" % run.last_shot if run.last_shot >= 0 else "滑鼠瞄準　｜　1–5 選箭")
+		Rules.ARROWS]
+	var shot_status := "瞄準氣球即將飛到的位置　｜　1–5 選箭"
+	if run.shot != null:
+		shot_status = "箭矢飛行中"
+	elif run.last_shot >= 0:
+		shot_status = "上一箭 +%d 分" % run.last_shot
+	footer.text = "W/S 或 ↑↓ 移動　｜　左鍵射擊\n%s" % shot_status
 	for slot in slots.size():
 		var kind := run.quiver[slot] if slot < run.quiver.size() else -1
-		slots[slot].text = "%02d\n%s" % [slot + 1, Rules.ARROW_NAMES[kind] if kind >= 0 else "已用完"]
+		slots[slot].text = "%02d\n%s" % [slot + 1, _arrow_label(slot) if kind >= 0 else "已用完"]
 		slots[slot].disabled = not playing or kind < 0
+		slots[slot].add_theme_color_override("font_color", AMBER if kind >= 0 and run.slot_runes[slot] >= 0 else CREAM)
 		slots[slot].set_pressed_no_signal(kind >= 0 and slot == run.selected)
 	if playing:
 		return
-	start.visible = not choosing
+	progress.text = ""
+	progress.visible = choosing or equipping
+	start.visible = not choosing and not equipping
 	for choice in rewards:
 		choice.visible = choosing
+	for slot in rune_slots.size():
+		rune_slots[slot].visible = equipping
+		if equipping:
+			rune_slots[slot].text = "%02d\n%s" % [slot + 1, _arrow_label(slot)]
 	if run.phase == Run.Phase.READY:
 		heading.text = "風弦"
-		detail.text = "夜間靶場　/　每關五支箭，連過三關\n\nW/S 或 ↑↓ 移動　｜　滑鼠瞄準與射擊　｜　1–5 選箭\n青色 ○ 普通　　金色 ◆ 20 分　　紅色 × 爆裂　　紫色 + 標記"
+		detail.text = "夜間靶場　/　每關五支箭，連過三關\n\nW/S 或 ↑↓ 移動　｜　滑鼠瞄準與射擊　｜　1–5 選箭\n青色 ○ 普通　　金色 ◆ 20 分　　紅色 × 爆裂　　紫色 + 標記 20 分"
 		start.text = "開始試射"
 	else:
-		heading.text = "選一項獎勵" if choosing else ("三關通過" if run.phase == Run.Phase.WON else "本輪結束")
+		heading.text = "三關通過" if run.phase == Run.Phase.WON else "本輪結束"
 		detail.text = "第 %d 關　%d / %d 分\n氣球 %d　＋　標記連鎖 %d　＋　符文 %d" % [
 			run.level + 1, run.score, Rules.GOALS[run.level], run.base_score, run.chain_score, run.rune_score]
-		if choosing:
-			rewards[0].text = "氣球池　｜　提高%s在後續關卡的出現機率" % Rules.BALLOON_NAMES[run.offers[0]]
-			rewards[1].text = "箭筒　｜　%s替換一格普通箭" % Rules.ARROW_NAMES[run.offers[1]]
-			rewards[2].text = "%s　｜　%s" % [Rules.RUNE_NAMES[run.offers[2]], Rules.RUNE_TEXT[run.offers[2]]]
+		if choosing_ball:
+			heading.text = "選擇球種"
+			progress.text = "整備　01 選球　／　02 選符文　／　03 裝備箭位" if (run.level + 1) % 2 == 0 else "過關整備　／　球池"
+			for option in rewards.size():
+				var kind := option + 1
+				var action := "提高出現率" if run.weights[kind] > 0 else "加入球池"
+				rewards[option].text = "%s　%s　｜　%s　·　%s" % [BALL_SYMBOLS[option],
+					Rules.BALLOON_NAMES[kind], action, BALL_EFFECTS[option]]
+				rewards[option].add_theme_color_override("font_color", Rules.BALLOON_COLORS[kind])
+			if run.level + 1 == Rules.GOALS.size():
+				detail.text += "\n選擇後結算本輪"
+		elif choosing_rune:
+			heading.text = "選一枚符文"
+			progress.text = "整備　02 / 03　·　選符文"
+			for option in rewards.size():
+				rewards[option].text = "%02d　%s　｜　%s" % [option + 1, Rules.RUNE_NAMES[option], Rules.RUNE_TEXT[option]]
+				rewards[option].add_theme_color_override("font_color", CREAM)
+		elif equipping:
+			heading.text = "選擇要裝備的箭位"
+			progress.text = "整備　03 / 03　·　裝備箭位"
+			detail.text = "%s　｜　%s\n選定箭位後進入下一關，符文只對該箭位生效。" % [
+				Rules.RUNE_NAMES[run.pending_rune], Rules.RUNE_TEXT[run.pending_rune]]
 		else:
 			detail.text += "\n整輪得分 %d　｜　場次 %d" % [run.results.reduce(func(a: int, b: int) -> int: return a + b, 0), run.seed_value]
 			start.text = "重新開局"
 	if choosing:
 		rewards[0].grab_focus()
+	elif equipping:
+		rune_slots[0].grab_focus()
 	else:
 		start.grab_focus()
+
+func _arrow_label(slot: int) -> String:
+	var rune := run.slot_runes[slot]
+	return Rules.RUNE_NAMES[rune] if rune >= 0 else "普通箭"
 
 func _place(control: Control, bounds: Rect2) -> void:
 	screen.add_child(control)
@@ -167,8 +228,14 @@ func _theme() -> Theme:
 	result.set_color("font_hover_color", "Button", CREAM)
 	result.set_color("font_pressed_color", "Button", Color("#162622"))
 	result.set_color("font_disabled_color", "Button", MUTED)
-	result.set_stylebox("normal", "Button", _box(Color("#183639"), Color("#587670")))
-	result.set_stylebox("hover", "Button", _box(Color("#275051"), AMBER))
+	var normal := _box(Color("#183639"), Color("#587670"))
+	normal.content_margin_left = 18
+	normal.content_margin_right = 18
+	result.set_stylebox("normal", "Button", normal)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color("#275051")
+	hover.border_color = AMBER
+	result.set_stylebox("hover", "Button", hover)
 	result.set_stylebox("pressed", "Button", _box(AMBER, AMBER))
 	result.set_stylebox("disabled", "Button", _box(Color("#10292a"), Color("#2b4748")))
 	var focus := _box(Color.TRANSPARENT, CREAM)

@@ -14,8 +14,6 @@ func begin(total: int, limit: int, weights: Array[int], rng: RandomNumberGenerat
 	next_id = 0
 	for index in total:
 		queue.append(rng.rand_weighted(PackedFloat32Array(weights)))
-	# Keep a gold target available in every opening wave.
-	queue[rng.randi_range(0, cap - 1)] = 1
 	refill(true)
 
 func refill(opening: bool = false) -> void:

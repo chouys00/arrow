@@ -56,8 +56,16 @@ func _draw() -> void:
 			_draw_balloon(balloon)
 	if run.shot != null:
 		var shot := run.shot
-		draw_line(shot.position - shot.direction * 24, shot.position, PAPER, 3.0, true)
-		draw_circle(shot.position, 3.0, Color("#f5c56c"), true, -1, true)
+		var tip := shot.position
+		var side := shot.direction.orthogonal()
+		var tail := tip - shot.direction * 39.0
+		draw_line(tail, tip, PAPER, 2.5, true)
+		var shoulder := tip - shot.direction * 10.0
+		draw_colored_polygon(PackedVector2Array([tip, shoulder + side * 4.0,
+			shoulder - side * 4.0]), Color("#f5c56c"))
+		var fletching := tip - shot.direction * 29.0
+		draw_line(tail + side * 4.0, fletching, PAPER, 2.0, true)
+		draw_line(tail - side * 4.0, fletching, PAPER, 2.0, true)
 	for effect in effects:
 		var age: float = effect.age
 		var pos: Vector2 = effect.pos

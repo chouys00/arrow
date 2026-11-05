@@ -28,6 +28,7 @@ func _ready() -> void:
 	hud.start_requested.connect(_start)
 	hud.slot_requested.connect(run.select)
 	hud.reward_requested.connect(run.choose)
+	hud.rune_slot_requested.connect(run.equip_rune)
 	run.changed.connect(hud.refresh)
 	run.popped.connect(arena.pop)
 	get_window().focus_exited.connect(_suspend)

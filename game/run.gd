@@ -7,7 +7,7 @@ const Shot = preload("res://game/shot.gd")
 signal changed
 signal popped(position: Vector2, kind: int, points: int)
 
-enum Phase { READY, SHOOTING, REWARD, WON, LOST }
+enum Phase { READY, SHOOTING, REWARD, RUNE_REWARD, RUNE_SLOT, WON, LOST }
 var phase := Phase.READY
 var field := BalloonField.new()
 var rng := RandomNumberGenerator.new()
@@ -22,11 +22,10 @@ var rune_score := 0
 var last_shot := -1
 var results: Array[int] = []
 var weights: Array[int] = []
-var equipped: Array[int] = []
 var quiver: Array[int] = []
 var selected := 0
-var runes: Array[int] = []
-var offers: Array[int] = []
+var slot_runes: Array[int] = []
+var pending_rune := -1
 
 func start(seed_number: int) -> void:
 	seed_value = seed_number
@@ -34,9 +33,9 @@ func start(seed_number: int) -> void:
 	level = 0
 	results.clear()
 	weights.assign(Rules.BALLOON_WEIGHTS)
-	equipped.clear()
-	equipped.resize(Rules.ARROWS)
-	runes.clear()
+	slot_runes.resize(Rules.ARROWS)
+	slot_runes.fill(-1)
+	pending_rune = -1
 	_begin_level()
 
 func _begin_level() -> void:
@@ -48,8 +47,8 @@ func _begin_level() -> void:
 	rune_score = 0
 	last_shot = -1
 	shot = null
-	offers.clear()
-	quiver = equipped.duplicate()
+	quiver.resize(Rules.ARROWS)
+	quiver.fill(0)
 	selected = 0
 	field.begin(Rules.TOTALS[level], Rules.CAPS[level], weights, rng)
 	changed.emit()
@@ -68,7 +67,7 @@ func select(slot: int) -> void:
 func fire(aim: Vector2) -> bool:
 	if phase != Phase.SHOOTING or shot != null or quiver[selected] < 0 or aim.x <= origin().x:
 		return false
-	shot = Shot.new(quiver[selected], origin(), origin().direction_to(aim))
+	shot = Shot.new(slot_runes[selected], origin(), origin().direction_to(aim))
 	quiver[selected] = -1
 	for slot in quiver.size():
 		var next := (selected + slot + 1) % quiver.size()
@@ -89,31 +88,26 @@ func tick(delta: float) -> void:
 		var balloon := field.take(contact.id)
 		if balloon.is_empty():
 			continue
-		var blast := Rules.ARROW_BLAST if shot.kind == 2 else 0.0
-		_resolve_pop(balloon, blast)
-		if shot.kind != 1 or shot.hits >= Rules.PIERCE_HITS:
+		_resolve_pop(balloon)
+		if shot.equipped_rune != 2 or shot.hits >= Rules.PIERCE_HITS:
 			_finish_shot()
 			return
 	shot.position = end
 	if not Rules.FIELD.has_point(end):
 		_finish_shot()
 
-func _resolve_pop(first: Dictionary, arrow_blast: float) -> void:
+func _resolve_pop(first: Dictionary) -> void:
 	var pending: Array[Dictionary] = [first]
-	var blast := arrow_blast
 	while not pending.is_empty():
 		var balloon: Dictionary = pending.pop_front()
-		var points := shot.pop(balloon, runes)
+		var points := shot.pop(balloon)
 		popped.emit(balloon.pos, balloon.kind, points)
 		if balloon.kind == 2:
-			blast = maxf(blast, Rules.BALLOON_BLAST)
-		if blast > 0.0:
-			for id in field.nearby(balloon.pos, blast):
+			for id in field.nearby(balloon.pos, Rules.BALLOON_BLAST):
 				pending.append(field.take(id))
-		blast = 0.0
 
 func _finish_shot() -> void:
-	shot.settle(runes)
+	shot.settle()
 	last_shot = shot.total()
 	base_score += shot.base
 	chain_score += shot.chain
@@ -122,12 +116,7 @@ func _finish_shot() -> void:
 	shot = null
 	if score >= Rules.GOALS[level]:
 		results.append(score)
-		if level == Rules.GOALS.size() - 1:
-			phase = Phase.WON
-		else:
-			phase = Phase.REWARD
-			var rune_offer := rng.randi_range(0, 1) if runes.is_empty() else 1 - runes[0]
-			offers.assign([rng.randi_range(1, 3), rng.randi_range(1, 2), rune_offer])
+		phase = Phase.REWARD
 	elif quiver.count(-1) == Rules.ARROWS or (field.active.is_empty() and field.queue.is_empty()):
 		results.append(score)
 		phase = Phase.LOST
@@ -135,13 +124,32 @@ func _finish_shot() -> void:
 		field.refill()
 	changed.emit()
 
-func choose(category: int) -> void:
-	if phase != Phase.REWARD or category < 0 or category >= offers.size():
+func choose(option: int) -> void:
+	if option < 0 or option >= 3:
 		return
-	var reward := offers[category]
-	match category:
-		0: weights[reward] += 4
-		1: equipped[equipped.find(0)] = reward
-		2: runes.append(reward)
-	level += 1
-	_begin_level()
+	if phase == Phase.REWARD:
+		weights[option + 1] += 4
+		if (level + 1) % 2 == 0:
+			phase = Phase.RUNE_REWARD
+			changed.emit()
+		else:
+			_advance()
+	elif phase == Phase.RUNE_REWARD:
+		pending_rune = option
+		phase = Phase.RUNE_SLOT
+		changed.emit()
+
+func equip_rune(slot: int) -> void:
+	if phase != Phase.RUNE_SLOT or slot < 0 or slot >= slot_runes.size():
+		return
+	slot_runes[slot] = pending_rune
+	pending_rune = -1
+	_advance()
+
+func _advance() -> void:
+	if level + 1 == Rules.GOALS.size():
+		phase = Phase.WON
+		changed.emit()
+	else:
+		level += 1
+		_begin_level()
