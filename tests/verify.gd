@@ -11,7 +11,9 @@ func _initialize() -> void:
 	_test_density()
 	_test_volley()
 	_test_rewards()
+	_test_spawn_weights()
 	_test_campaign()
+	_test_six_levels()
 	print("Verification failures: ", failures)
 	quit(1 if failures else 0)
 
@@ -23,14 +25,14 @@ func _check(condition: bool, message: String) -> void:
 func _test_flow() -> void:
 	var run := Run.new()
 	run.start(42)
-	_check(run.field.queue.size() == 12 and run.field.active.size() == 12, "Opening counts")
+	_check(run.field.remaining == 12 and run.field.active.size() == 12, "Opening counts")
 	_check(run.quiver.count(0) == 5, "Five normal arrows")
 	var balloon := run.field.active[0]
 	balloon.pos.y = Rules.FIELD.position.y - Rules.BALLOON_MARGIN - 1
 	run.tick(0.01)
 	_check(balloon.pos.y > Rules.FIELD.end.y and run.field.active.size() == 12, "Wrap keeps the same balloon")
 	run.field.active.clear()
-	run.field.queue.clear()
+	run.field.remaining = 0
 	run.field.active.append(_balloon(999, 0, Vector2(320, 225)))
 	for index in 5:
 		_shoot(run, 571.0)
@@ -44,7 +46,7 @@ func _test_flow() -> void:
 	_shoot(run)
 	_check(run.phase == Run.Phase.REWARD and run.score == 30, "Last arrow reaching threshold wins")
 	run.start(42)
-	run.field.queue.clear()
+	run.field.remaining = 0
 	run.field.active.assign([_balloon(10, 0, Vector2(300, 365))])
 	_shoot(run)
 	_check(run.phase == Run.Phase.LOST and run.quiver.count(-1) == 1, "Exhausted targets lose below goal")
@@ -75,7 +77,7 @@ func _test_density() -> void:
 			_shoot(run, float(height))
 			best = maxi(best, run.last_shot / 10)
 		best_hits.append(best)
-	_check(best_hits == [3, 4, 4], "Opening layout supports three to four direct hits")
+	_check(best_hits == [3, 4, 4, 4, 4, 4], "Opening layout supports three to four direct hits")
 	print("Opening maximum direct hits by level: ", best_hits)
 
 func _test_volley() -> void:
@@ -117,7 +119,7 @@ func _test_rewards() -> void:
 	repeated.start(71)
 	_clear_level(repeated)
 	repeated.choose(1)
-	_check(run.field.active == repeated.field.active and run.field.queue == repeated.field.queue, "Seed and choice reproduce field")
+	_check(run.field.active == repeated.field.active and run.field.remaining == repeated.field.remaining, "Seed and choice reproduce field")
 	_clear_level(run)
 	run.choose(0)
 	_check(run.phase == Run.Phase.RUNE_REWARD and run.level == 1, "Second clear grants both rewards")
@@ -137,8 +139,45 @@ func _test_rewards() -> void:
 	_check(run.slot_runes.count(-1) == 5 and _only_ball_kinds(run, [0]), "Restart clears unlocks and equipment")
 
 func _only_ball_kinds(run: Run, allowed: Array[int]) -> bool:
-	return run.field.queue.all(func(kind: int) -> bool: return kind in allowed) and run.field.active.all(
-		func(balloon: Dictionary) -> bool: return balloon.kind in allowed)
+	for kind in run.field.base_weights.size():
+		if run.field.base_weights[kind] > 0.0 and kind not in allowed:
+			return false
+	return run.field.active.all(func(balloon: Dictionary) -> bool: return balloon.kind in allowed)
+
+func _test_spawn_weights() -> void:
+	var run := Run.new()
+	run.start(71)
+	run.field.active.clear()
+	run.field.base_weights = PackedFloat32Array([6, 4, 0, 0])
+	run.field.active.assign([
+		_balloon(100, 0, Vector2.ZERO), _balloon(101, 0, Vector2.ZERO),
+		_balloon(102, 1, Vector2.ZERO)])
+	_check(run.field.effective_weights() == PackedFloat32Array([1.5, 2, 0, 0]),
+		"Each live balloon halves only its kind; locked kinds stay zero")
+	run.field.take(100)
+	_check(run.field.effective_weights() == PackedFloat32Array([3, 2, 0, 0]),
+		"Popping a balloon restores its kind's weight")
+	_check(run.weights == [6, 0, 0, 0], "Effective weights do not mutate reward weights")
+	var gold_draws := 0
+	for draw in 4000:
+		run.field.active.assign([
+			_balloon(100, 0, Vector2.ZERO), _balloon(101, 0, Vector2.ZERO),
+			_balloon(102, 1, Vector2.ZERO)])
+		run.field.remaining = 1
+		run.field._spawn(0)
+		gold_draws += int(run.field.active[-1].kind == 1)
+	_check(gold_draws > 2120 and gold_draws < 2440,
+		"Spawn probabilities follow adjusted 1.5:2 weights, rather than base 6:4")
+	# 相同亂數狀態、不同補位前的球池：確保補位當下抽選，沒有預抽種類。
+	for kind in [1, 3]:
+		run.field.active.clear()
+		run.field.base_weights = PackedFloat32Array([0, 0, 0, 0])
+		run.field.base_weights[kind] = 4
+		run.field.remaining = 1
+		run.field.lane_y.fill(Rules.FIELD.position.y - Rules.BALLOON_MARGIN + 0.01)
+		run.field.tick(0.01)
+		_check(run.field.active.size() == 1 and run.field.active[0].kind == kind
+			and run.field.remaining == 0, "Refill uses current weights and consumes one remaining balloon")
 
 func _clear_level(run: Run) -> void:
 	run.score = Rules.GOALS[run.level] - 10
@@ -172,7 +211,29 @@ func _test_campaign() -> void:
 			return
 	_check(false, "Gold campaign did not win with its rune")
 
+func _test_six_levels() -> void:
+	_check(Rules.GOALS.size() == 6 and Rules.TOTALS.size() == 6 and Rules.CAPS.size() == 6, "Six complete level definitions")
+	var run := Run.new()
+	run.start(7)
+	var rune_rewards := 0
+	for level in 6:
+		_check(run.level == level and run.phase == Run.Phase.SHOOTING, "Each of six levels begins shooting")
+		_clear_level(run)
+		if level == 5:
+			_check(run.phase == Run.Phase.WON and run.results.size() == 6, "Final clear wins immediately without useless rewards")
+			break
+		run.choose(0)
+		if (level + 1) % 2 == 0:
+			_check(run.phase == Run.Phase.RUNE_REWARD, "Rune after levels two and four")
+			rune_rewards += 1
+			run.choose(2)
+			run.equip_rune(rune_rewards - 1)
+	_check(rune_rewards == 2 and run.slot_runes.count(2) == 2, "Both rune rewards persist through six levels")
+	run.start(7)
+	_check(run.level == 0 and run.results.is_empty() and run.slot_runes.count(-1) == 5, "Restart after six-level victory resets progression")
+
 func _shoot(run: Run, y: float = 365.0) -> void:
+
 	run.move((y - run.archer_y) / Rules.MOVE_SPEED, 1.0)
 	if not run.fire():
 		_check(false, "Expected a legal shot")

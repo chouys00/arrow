@@ -127,9 +127,9 @@ func refresh() -> void:
 	var equipping := run.phase == Run.Phase.RUNE_SLOT
 	var choosing := choosing_ball or choosing_rune
 	overlay.visible = not playing
-	header.text = "第 %d / 3 關　　%d / %d 分" % [run.level + 1, run.score, Rules.GOALS[run.level]]
+	header.text = "第 %d / %d 關　　%d / %d 分" % [run.level + 1, Rules.GOALS.size(), run.score, Rules.GOALS[run.level]]
 	status.text = "氣球剩餘 %02d　·　箭矢 %d / %d" % [
-		run.field.active.size() + run.field.queue.size(), run.quiver.size() - run.quiver.count(-1),
+		run.field.active.size() + run.field.remaining, run.quiver.size() - run.quiver.count(-1),
 		Rules.ARROWS]
 	var shot_status := "移到氣球即將經過的高度　｜　1–5 選箭"
 	if run.last_shot >= 0:
@@ -156,10 +156,11 @@ func refresh() -> void:
 			rune_slots[slot].text = "%02d\n%s" % [slot + 1, _arrow_label(slot)]
 	if run.phase == Run.Phase.READY:
 		heading.text = "風弦"
-		detail.text = "夜間靶場　/　每關五支箭，連過三關\n\nW/S 或 ↑↓ 移動　｜　左鍵水平射擊　｜　1–5 選箭\n青色 ○ 普通　　金色 ◆ 20 分　　紅色 × 爆裂　　紫色 + 標記 20 分"
+		detail.text = "夜間靶場　/　每關五支箭，連過六關\n\nW/S 或 ↑↓ 移動　｜　左鍵水平射擊　｜　1–5 選箭\n青色 ○ 普通　　金色 ◆ 20 分　　紅色 × 爆裂　　紫色 + 標記 20 分"
+
 		start.text = "開始試射"
 	else:
-		heading.text = "三關通過" if run.phase == Run.Phase.WON else "本輪結束"
+		heading.text = "六關通過" if run.phase == Run.Phase.WON else "本輪結束"
 		detail.text = "第 %d 關　%d / %d 分\n氣球 %d　＋　標記連鎖 %d　＋　符文 %d" % [
 			run.level + 1, run.score, Rules.GOALS[run.level], run.base_score, run.chain_score, run.rune_score]
 		if choosing_ball:
@@ -171,8 +172,6 @@ func refresh() -> void:
 				rewards[option].text = "%s　%s　｜　%s　·　%s" % [BALL_SYMBOLS[option],
 					Rules.BALLOON_NAMES[kind], action, BALL_EFFECTS[option]]
 				rewards[option].add_theme_color_override("font_color", Rules.BALLOON_COLORS[kind])
-			if run.level + 1 == Rules.GOALS.size():
-				detail.text += "\n選擇後結算本輪"
 		elif choosing_rune:
 			heading.text = "選一枚符文"
 			progress.text = "整備　02 / 03　·　選符文"

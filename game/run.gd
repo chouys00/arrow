@@ -129,8 +129,8 @@ func _finish_volley() -> void:
 		return
 	if score >= Rules.GOALS[level]:
 		results.append(score)
-		phase = Phase.REWARD
-	elif quiver.count(-1) == Rules.ARROWS or (field.active.is_empty() and field.queue.is_empty()):
+		phase = Phase.WON if level + 1 == Rules.GOALS.size() else Phase.REWARD
+	elif quiver.count(-1) == Rules.ARROWS or (field.active.is_empty() and field.remaining == 0):
 		results.append(score)
 		phase = Phase.LOST
 

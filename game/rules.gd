@@ -1,8 +1,9 @@
 extends RefCounted
 
-const TOTALS := [24, 28, 32]
-const CAPS := [12, 14, 16]
-const GOALS := [30, 55, 80]
+const TOTALS := [24, 28, 32, 32, 32, 32]
+const CAPS := [12, 14, 16, 16, 16, 16]
+const GOALS := [30, 40, 50, 55, 60, 70]
+
 const ARROWS := 5
 const SPEED := 180.0
 const ARROW_LENGTH := 92.0
@@ -14,6 +15,7 @@ const MOVE_SPEED := 340.0
 const BALLOON_NAMES := ["普通球", "金球", "爆裂球", "標記球"]
 const BALLOON_POINTS := [10, 20, 10, 20]
 const BALLOON_WEIGHTS := [6, 0, 0, 0]
+const BALLOON_REPEAT_FACTOR := 0.5
 const BALLOON_COLORS := [Color("#73c5bc"), Color("#f5c56c"), Color("#fa886f"), Color("#cbb0eb")]
 const RUNE_NAMES := ["鍍金符文", "連鎖符文", "寬刃符文"]
 const RUNE_TEXT := ["這支箭每射破一顆金球多 5 分", "這支箭射破至少兩顆球時多 10 分", "擦過氣球邊緣也能射破，較容易連中"]

@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-06",
+  "godot": "4.7.1",
+  "rule": "base_weight * 0.5^live_count",
+  "checks": [
+    "source rules: 0 failures, including 4000 weighted draws",
+    "source scene: 0 failures",
+    "Windows release export: success",
+    "Web release export: success",
+    "Windows packed rules and scene: 0 failures",
+    "Web PCK loaded in native Godot: rules and scene 0 failures"
+  ],
+  "limitations": [
+    "No new browser or native-window playtest",
+    "Prior balance results do not apply; existing balance.gd uses outdated shooting API"
+  ],
+  "hashes": [
+    {
+      "path": "game/balloons.gd",
+      "sha256": "1FA2F049DE607CBD82CE8294B4A29EC448B42FE2642A5F58CFA925233346A810"
+    },
+    {
+      "path": "game/rules.gd",
+      "sha256": "CE26ACAB07A7AFDFB4B368C42D7D37610DC049F2390B2479071A923227743604"
+    },
+    {
+      "path": "game/run.gd",
+      "sha256": "4FB93DA4717DF715A8019AC6D826CF072EFECD25A831C25AF3D9C263C706B9CD"
+    },
+    {
+      "path": "game/hud.gd",
+      "sha256": "0EE6141CEB622AA8CB079ED8EB9603E019BE3ECD974EB24B64BD7CEF018F9AF7"
+    },
+    {
+      "path": "tests/verify.gd",
+      "sha256": "FF15AB1BDBE8D9E3DDAF270D103EA0B295B3F92FDCD0AF82F2C2EDAE0ED2944D"
+    },
+    {
+      "path": "build/spawn-weights/windows/Windstring.exe",
+      "sha256": "B9EE930FA295C3A14816162D5A7122C11193D1E5863075525CDE93311ADB73F3"
+    },
+    {
+      "path": "build/spawn-weights/web/index.pck",
+      "sha256": "F0469D17A563DE23C0A64360770A76FF252157AF157BF0E88C92C58980AE0139"
+    }
+  ]
+}
