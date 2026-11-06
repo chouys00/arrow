@@ -42,28 +42,23 @@ func _draw() -> void:
 		draw_line(Vector2(x, 590), Vector2(x, 601), LINE)
 	draw_line(Vector2(172, 145), Vector2(172, 585), LINE, 1.0)
 	var origin := run.origin()
-	var aim := get_global_mouse_position()
-	var direction := Vector2.RIGHT
-	if run.phase == Run.Phase.SHOOTING and field.has_point(aim) and aim.x > origin.x:
-		direction = origin.direction_to(aim)
+	if run.phase == Run.Phase.SHOOTING:
 		for index in 11:
-			draw_circle(origin + direction * (34.0 + index * 11.0), 1.6, Color("#a5ad87"), true, -1, true)
-		draw_arc(aim, 9.0, 0, TAU, 24, PAPER, 1.3, true)
-	_draw_archer(origin, direction)
+			draw_circle(origin + Vector2(38.0 + index * 11.0, 0.0), 1.6, Color("#a5ad87"), true, -1, true)
+	_draw_archer(origin, Vector2.RIGHT)
 	for balloon in run.field.active:
 		var pos: Vector2 = balloon.pos
 		if pos.y >= field.position.y + 8 and pos.y <= field.end.y - 8:
 			_draw_balloon(balloon)
-	if run.shot != null:
-		var shot := run.shot
+	for shot in run.shots:
 		var tip := shot.position
-		var side := shot.direction.orthogonal()
-		var tail := tip - shot.direction * 39.0
+		var side := Vector2.DOWN
+		var tail := tip - Vector2.RIGHT * Rules.ARROW_LENGTH
 		draw_line(tail, tip, PAPER, 2.5, true)
-		var shoulder := tip - shot.direction * 10.0
+		var shoulder := tip - Vector2.RIGHT * 10.0
 		draw_colored_polygon(PackedVector2Array([tip, shoulder + side * 4.0,
 			shoulder - side * 4.0]), Color("#f5c56c"))
-		var fletching := tip - shot.direction * 29.0
+		var fletching := tail + Vector2.RIGHT * 12.0
 		draw_line(tail + side * 4.0, fletching, PAPER, 2.0, true)
 		draw_line(tail - side * 4.0, fletching, PAPER, 2.0, true)
 	for effect in effects:

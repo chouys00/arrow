@@ -4,24 +4,23 @@ const Rules = preload("res://game/rules.gd")
 
 var equipped_rune: int
 var position: Vector2
-var direction: Vector2
 var hits := 0
 var marked := false
 var base := 0
 var chain := 0
 var rune := 0
 
-func _init(slot_rune: int, origin: Vector2, aim: Vector2) -> void:
+func _init(slot_rune: int, origin: Vector2) -> void:
 	equipped_rune = slot_rune
 	position = origin
-	direction = aim
 
 func intersections(end: Vector2, balloons: Array[Dictionary]) -> Array[Dictionary]:
 	var contacts: Array[Dictionary] = []
 	var segment := end - position
 	for balloon in balloons:
 		var offset: Vector2 = position - balloon.pos
-		var c := offset.length_squared() - float(balloon.radius) * float(balloon.radius)
+		var radius := float(balloon.radius) + (Rules.WIDE_HIT_MARGIN if equipped_rune == 2 else 0.0)
+		var c := offset.length_squared() - radius * radius
 		var time := 0.0
 		if c > 0.0:
 			var a := segment.length_squared()

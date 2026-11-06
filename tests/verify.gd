@@ -8,6 +8,8 @@ var failures := 0
 func _initialize() -> void:
 	_test_flow()
 	_test_collision_and_chain()
+	_test_density()
+	_test_volley()
 	_test_rewards()
 	_test_campaign()
 	print("Verification failures: ", failures)
@@ -21,15 +23,17 @@ func _check(condition: bool, message: String) -> void:
 func _test_flow() -> void:
 	var run := Run.new()
 	run.start(42)
-	_check(run.field.queue.size() == 8 and run.field.active.size() == 4, "Opening counts")
+	_check(run.field.queue.size() == 12 and run.field.active.size() == 12, "Opening counts")
 	_check(run.quiver.count(0) == 5, "Five normal arrows")
-	_check(not run.fire(Vector2(0, 365)), "Cannot shoot behind archer")
 	var balloon := run.field.active[0]
-	balloon.pos.y = Rules.FIELD.position.y - balloon.radius - 1
+	balloon.pos.y = Rules.FIELD.position.y - Rules.BALLOON_MARGIN - 1
 	run.tick(0.01)
-	_check(balloon.pos.y > Rules.FIELD.end.y and run.field.active.size() == 4, "Wrap keeps the same balloon")
+	_check(balloon.pos.y > Rules.FIELD.end.y and run.field.active.size() == 12, "Wrap keeps the same balloon")
+	run.field.active.clear()
+	run.field.queue.clear()
+	run.field.active.append(_balloon(999, 0, Vector2(320, 225)))
 	for index in 5:
-		_shoot(run, Vector2(120, 599))
+		_shoot(run, 571.0)
 	_check(run.phase == Run.Phase.LOST, "Five misses lose")
 	run.start(42)
 	_check(run.phase == Run.Phase.SHOOTING and run.score == 0 and run.results.is_empty(), "Restart clears run")
@@ -37,12 +41,12 @@ func _test_flow() -> void:
 	run.select(4)
 	run.score = 20
 	run.field.active.assign([_balloon(10, 0, Vector2(300, 365))])
-	_shoot(run, Vector2(300, 365))
+	_shoot(run)
 	_check(run.phase == Run.Phase.REWARD and run.score == 30, "Last arrow reaching threshold wins")
 	run.start(42)
 	run.field.queue.clear()
 	run.field.active.assign([_balloon(10, 0, Vector2(300, 365))])
-	_shoot(run, Vector2(300, 365))
+	_shoot(run)
 	_check(run.phase == Run.Phase.LOST and run.quiver.count(-1) == 1, "Exhausted targets lose below goal")
 
 func _test_collision_and_chain() -> void:
@@ -55,11 +59,51 @@ func _test_collision_and_chain() -> void:
 		_balloon(0, 2, Vector2(325, 365)),
 		_balloon(1, 3, Vector2(366, 365))
 	])
-	_check(run.fire(Vector2(1000, 365)), "Fire rune-equipped arrow")
-	_check(not run.fire(Vector2(1000, 365)), "One shot at a time")
-	run.tick(1.3)
+	_shoot(run)
 	_check(run.base_score == 60 and run.chain_score == 10 and run.rune_score == 10, "Swept hit and overlapping effects score once")
 	_check(run.last_shot == 80 and run.phase == Run.Phase.REWARD, "Finish entire chain before transition")
+
+func _test_density() -> void:
+	var best_hits: Array[int] = []
+	for level in Rules.GOALS.size():
+		var best := 0
+		for height in range(156, 572, 5):
+			var run := Run.new()
+			run.start(42)
+			run.level = level
+			run._begin_level()
+			_shoot(run, float(height))
+			best = maxi(best, run.last_shot / 10)
+		best_hits.append(best)
+	_check(best_hits == [3, 4, 4], "Opening layout supports three to four direct hits")
+	print("Opening maximum direct hits by level: ", best_hits)
+
+func _test_volley() -> void:
+	var run := Run.new()
+	run.start(12)
+	run.field.active.assign([
+		_balloon(100, 0, Vector2(320, 365)),
+		_balloon(101, 0, Vector2(440, 365)),
+		_balloon(102, 0, Vector2(650, 365)),
+		_balloon(103, 0, Vector2(800, 415)),
+	])
+	run.slot_runes[1] = 2
+	_check(run.fire(), "First arrow fires")
+	_check(not run.fire(), "Cooldown prevents instant repeat")
+	run.tick(Rules.FIRE_INTERVAL)
+	run.archer_y = 450.0
+	_check(run.fire() and run.shots.size() == 2, "Second arrow can fly during first shot")
+	_check(run.shots[0].position.y == 365.0 and run.shots[1].position.y == 450.0,
+		"Each arrow keeps its own launch height")
+	for frame in 300:
+		run.tick(1.0 / 60.0)
+	_check(run.phase == Run.Phase.SHOOTING and run.score == 30 and run.shots.size() == 1,
+		"First arrow hits three, and reward waits for next arrow")
+	_check(not run.fire(), "Cannot spend another arrow once goal is reached")
+	for frame in 120:
+		run.tick(1.0 / 60.0)
+	_check(run.phase == Run.Phase.REWARD and run.score == 40 and run.last_shot == 10,
+		"Wide rune grazes balloon and settles before reward")
 
 func _test_rewards() -> void:
 	var run := Run.new()
@@ -83,11 +127,11 @@ func _test_rewards() -> void:
 	_check(run.level == 2 and run.slot_runes == [-1, -1, -1, -1, 0], "Player chooses the arrow slot")
 	_check(_only_ball_kinds(run, [0, 1, 2]), "Third level includes only unlocked kinds")
 	run.field.active.assign([_balloon(0, 1, Vector2(300, 365))])
-	_shoot(run, Vector2(300, 365))
+	_shoot(run)
 	_check(run.last_shot == 20, "Unmodified arrow does not get the rune bonus")
 	run.select(4)
 	run.field.active.assign([_balloon(1, 1, Vector2(300, 365))])
-	_shoot(run, Vector2(300, 365))
+	_shoot(run)
 	_check(run.last_shot == 25, "Only the selected arrow gets the rune bonus")
 	run.start(71)
 	_check(run.slot_runes.count(-1) == 5 and _only_ball_kinds(run, [0]), "Restart clears unlocks and equipment")
@@ -99,7 +143,7 @@ func _only_ball_kinds(run: Run, allowed: Array[int]) -> bool:
 func _clear_level(run: Run) -> void:
 	run.score = Rules.GOALS[run.level] - 10
 	run.field.active.assign([_balloon(0, 0, Vector2(300, 365))])
-	_shoot(run, Vector2(300, 365))
+	_shoot(run)
 
 func _test_campaign() -> void:
 	for seed_number in range(1, 160):
@@ -115,8 +159,9 @@ func _test_campaign() -> void:
 			targets.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 				return Rules.BALLOON_POINTS[a.kind] > Rules.BALLOON_POINTS[b.kind])
 			var target: Dictionary = targets[0]
-			var y: float = target.pos.y
-			_shoot(run, _target(target, run.origin().x, y), y)
+			var distance: float = target.pos.x - run.origin().x - Rules.ARROW_LENGTH
+			var y: float = target.pos.y - target.speed * distance / Rules.SPEED
+			_shoot(run, y)
 			if run.phase == Run.Phase.REWARD:
 				run.choose(0)
 			if run.phase == Run.Phase.RUNE_REWARD:
@@ -127,19 +172,14 @@ func _test_campaign() -> void:
 			return
 	_check(false, "Gold campaign did not win with its rune")
 
-func _target(balloon: Dictionary, x: float, y: float) -> Vector2:
-	var point: Vector2 = balloon.pos
-	point.y -= float(balloon.speed) * Vector2(x, y).distance_to(point) / Rules.SPEED
-	return point
-
-func _shoot(run: Run, aim: Vector2, y: float = 365.0) -> void:
+func _shoot(run: Run, y: float = 365.0) -> void:
 	run.move((y - run.archer_y) / Rules.MOVE_SPEED, 1.0)
-	if not run.fire(aim):
+	if not run.fire():
 		_check(false, "Expected a legal shot")
 		return
-	for frame in 180:
+	for frame in 400:
 		run.tick(1.0 / 60.0)
-		if run.shot == null:
+		if run.shots.is_empty():
 			return
 	_check(false, "Shot should have finished")
 

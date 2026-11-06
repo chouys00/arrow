@@ -131,12 +131,12 @@ func refresh() -> void:
 	status.text = "氣球剩餘 %02d　·　箭矢 %d / %d" % [
 		run.field.active.size() + run.field.queue.size(), run.quiver.size() - run.quiver.count(-1),
 		Rules.ARROWS]
-	var shot_status := "瞄準氣球即將飛到的位置　｜　1–5 選箭"
-	if run.shot != null:
-		shot_status = "箭矢飛行中"
-	elif run.last_shot >= 0:
+	var shot_status := "移到氣球即將經過的高度　｜　1–5 選箭"
+	if run.last_shot >= 0:
 		shot_status = "上一箭 +%d 分" % run.last_shot
-	footer.text = "W/S 或 ↑↓ 移動　｜　左鍵射擊\n%s" % shot_status
+	if not run.shots.is_empty():
+		shot_status += "　｜　%d 支箭飛行中" % run.shots.size()
+	footer.text = "W/S 或 ↑↓ 移動　｜　左鍵水平射擊\n%s" % shot_status
 	for slot in slots.size():
 		var kind := run.quiver[slot] if slot < run.quiver.size() else -1
 		slots[slot].text = "%02d\n%s" % [slot + 1, _arrow_label(slot) if kind >= 0 else "已用完"]
@@ -156,7 +156,7 @@ func refresh() -> void:
 			rune_slots[slot].text = "%02d\n%s" % [slot + 1, _arrow_label(slot)]
 	if run.phase == Run.Phase.READY:
 		heading.text = "風弦"
-		detail.text = "夜間靶場　/　每關五支箭，連過三關\n\nW/S 或 ↑↓ 移動　｜　滑鼠瞄準與射擊　｜　1–5 選箭\n青色 ○ 普通　　金色 ◆ 20 分　　紅色 × 爆裂　　紫色 + 標記 20 分"
+		detail.text = "夜間靶場　/　每關五支箭，連過三關\n\nW/S 或 ↑↓ 移動　｜　左鍵水平射擊　｜　1–5 選箭\n青色 ○ 普通　　金色 ◆ 20 分　　紅色 × 爆裂　　紫色 + 標記 20 分"
 		start.text = "開始試射"
 	else:
 		heading.text = "三關通過" if run.phase == Run.Phase.WON else "本輪結束"

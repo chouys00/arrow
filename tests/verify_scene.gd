@@ -37,11 +37,19 @@ func _verify() -> void:
 	game.get_window().focus_entered.emit()
 	await create_timer(0.15).timeout
 	_check(is_equal_approx(game.run.archer_y, suspended_y), "Released outside does not stick on return")
-	_check(game.run.quiver.count(0) == 5 and game.run.shot == null, "Focus return does not shoot")
+	_check(game.run.quiver.count(0) == 5 and game.run.shots.is_empty(), "Focus return does not shoot")
 	_key(KEY_W, true)
 	await create_timer(0.1).timeout
 	_key(KEY_W, false)
 	_check(game.run.archer_y < suspended_y, "Physical W also moves")
+	game.run.start(1)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = game.get_global_transform_with_canvas() * Vector2(1000, 175)
+	game._unhandled_input(click)
+	_check(game.run.shots.size() == 1 and game.run.shots[0].position.y == game.run.archer_y,
+		"Click far above archer still shoots horizontally")
 	game.run.start(1)
 	game.run.score = 30
 	# Restart through the UI signal, after injecting stale visual effects.

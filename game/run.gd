@@ -14,7 +14,8 @@ var rng := RandomNumberGenerator.new()
 var seed_value := 0
 var level := 0
 var archer_y := 365.0
-var shot: Shot
+var shots: Array[Shot] = []
+var fire_cooldown := 0.0
 var score := 0
 var base_score := 0
 var chain_score := 0
@@ -46,7 +47,8 @@ func _begin_level() -> void:
 	chain_score = 0
 	rune_score = 0
 	last_shot = -1
-	shot = null
+	shots.clear()
+	fire_cooldown = 0.0
 	quiver.resize(Rules.ARROWS)
 	quiver.fill(0)
 	selected = 0
@@ -64,10 +66,11 @@ func select(slot: int) -> void:
 		selected = slot
 		changed.emit()
 
-func fire(aim: Vector2) -> bool:
-	if phase != Phase.SHOOTING or shot != null or quiver[selected] < 0 or aim.x <= origin().x:
+func fire() -> bool:
+	if phase != Phase.SHOOTING or fire_cooldown > 0.0 or quiver[selected] < 0 or score >= Rules.GOALS[level]:
 		return false
-	shot = Shot.new(slot_runes[selected], origin(), origin().direction_to(aim))
+	shots.append(Shot.new(slot_runes[selected], origin() + Vector2(Rules.ARROW_LENGTH, 0.0)))
+	fire_cooldown = Rules.FIRE_INTERVAL
 	quiver[selected] = -1
 	for slot in quiver.size():
 		var next := (selected + slot + 1) % quiver.size()
@@ -80,23 +83,30 @@ func fire(aim: Vector2) -> bool:
 func tick(delta: float) -> void:
 	if phase != Phase.SHOOTING:
 		return
+	fire_cooldown = maxf(0.0, fire_cooldown - delta)
 	field.tick(delta)
-	if shot == null:
-		return
-	var end := shot.position + shot.direction * Rules.SPEED * delta
+	var finished := false
+	while not shots.is_empty() and _advance_shot(shots[0], delta):
+		_settle_shot(shots.pop_front())
+		finished = true
+	for index in range(1, shots.size()):
+		_advance_shot(shots[index], delta)
+	if finished:
+		_finish_volley()
+		changed.emit()
+
+func _advance_shot(shot: Shot, delta: float) -> bool:
+	var end := shot.position + Vector2.RIGHT * Rules.SPEED * delta
+	end.x = minf(end.x, Rules.FIELD.end.x)
 	for contact in shot.intersections(end, field.active):
 		var balloon := field.take(contact.id)
 		if balloon.is_empty():
 			continue
-		_resolve_pop(balloon)
-		if shot.equipped_rune != 2 or shot.hits >= Rules.PIERCE_HITS:
-			_finish_shot()
-			return
+		_resolve_pop(shot, balloon)
 	shot.position = end
-	if not Rules.FIELD.has_point(end):
-		_finish_shot()
+	return end.x >= Rules.FIELD.end.x
 
-func _resolve_pop(first: Dictionary) -> void:
+func _resolve_pop(shot: Shot, first: Dictionary) -> void:
 	var pending: Array[Dictionary] = [first]
 	while not pending.is_empty():
 		var balloon: Dictionary = pending.pop_front()
@@ -106,23 +116,23 @@ func _resolve_pop(first: Dictionary) -> void:
 			for id in field.nearby(balloon.pos, Rules.BALLOON_BLAST):
 				pending.append(field.take(id))
 
-func _finish_shot() -> void:
+func _settle_shot(shot: Shot) -> void:
 	shot.settle()
 	last_shot = shot.total()
 	base_score += shot.base
 	chain_score += shot.chain
 	rune_score += shot.rune
 	score += last_shot
-	shot = null
+
+func _finish_volley() -> void:
+	if not shots.is_empty():
+		return
 	if score >= Rules.GOALS[level]:
 		results.append(score)
 		phase = Phase.REWARD
 	elif quiver.count(-1) == Rules.ARROWS or (field.active.is_empty() and field.queue.is_empty()):
 		results.append(score)
 		phase = Phase.LOST
-	else:
-		field.refill()
-	changed.emit()
 
 func choose(option: int) -> void:
 	if option < 0 or option >= 3:

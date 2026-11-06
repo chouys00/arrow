@@ -67,7 +67,7 @@ func _process(delta: float) -> void:
 		"axis": Input.get_axis(&"archer_up", &"archer_down"),
 		"selected": run.selected, "quiver": run.quiver,
 		"slot_runes": run.slot_runes, "pending_rune": run.pending_rune,
-		"shot": run.shot != null, "balloons": balloons})
+		"shot": not run.shots.is_empty(), "balloons": balloons})
 	if acceptance_console:
 		print("ACCEPTANCE ", snapshot)
 	else:
@@ -102,9 +102,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not focused or run.phase != Run.Phase.SHOOTING:
 		return
 	if event is InputEventMouseButton and event.is_action_pressed(&"shoot"):
-		var aim: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-		if Rules.FIELD.has_point(aim):
-			run.fire(aim)
+		var click: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
+		if Rules.FIELD.has_point(click):
+			run.fire()
 	for slot in Rules.ARROWS:
 		if event.is_action_pressed(StringName("slot_%d" % slot)):
 			run.select(slot)
