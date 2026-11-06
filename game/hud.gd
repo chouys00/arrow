@@ -5,6 +5,8 @@ const Run = preload("res://game/run.gd")
 const CREAM := Color("#f3e3ba")
 const MUTED := Color("#a5bcb1")
 const AMBER := Color("#f5c56c")
+const COIN_FLIGHT := 0.45
+const SCORE_FLASH := 0.18
 const BALL_SYMBOLS := ["◆", "×", "+"]
 const BALL_EFFECTS := ["每顆 20 分", "炸開附近氣球", "每顆 20 分，同一箭後續破球多 5 分"]
 
@@ -27,6 +29,9 @@ var slots: Array[Button] = []
 var rewards: Array[Button] = []
 var rune_slots: Array[Button] = []
 var start: Button
+var coin_layer := Node2D.new()
+var coins: Array[Dictionary] = []
+var score_flash := 0.0
 
 func _ready() -> void:
 	add_child(screen)
@@ -66,6 +71,8 @@ func _ready() -> void:
 		bottom.add_child(button)
 		slots.append(button)
 
+	screen.add_child(coin_layer)
+	coin_layer.draw.connect(_draw_hit_feedback)
 	overlay = ColorRect.new()
 	overlay.color = Color("#081819dd")
 	screen.add_child(overlay)
@@ -120,6 +127,56 @@ func _ready() -> void:
 	start.pressed.connect(func() -> void: start_requested.emit())
 	panel.add_child(start)
 
+func launch_coin(viewport_position: Vector2) -> void:
+	var origin := coin_layer.get_global_transform_with_canvas().affine_inverse() * viewport_position
+	coins.append({"origin": origin, "age": 0.0})
+	coin_layer.queue_redraw()
+
+func clear_hit_feedback() -> void:
+	coins.clear()
+	score_flash = 0.0
+	coin_layer.queue_redraw()
+
+func _process(delta: float) -> void:
+	if coins.is_empty() and score_flash <= 0.0:
+		return
+	score_flash = maxf(0.0, score_flash - delta)
+	for index in range(coins.size() - 1, -1, -1):
+		coins[index].age += delta
+		if coins[index].age >= COIN_FLIGHT:
+			coins.remove_at(index)
+			score_flash = SCORE_FLASH
+	coin_layer.queue_redraw()
+
+func _draw_hit_feedback() -> void:
+	var font := header.get_theme_font("font")
+	var font_size := header.get_theme_font_size("font_size")
+	var prefix := "第 %d / %d 關　　" % [run.level + 1, Rules.GOALS.size()]
+	var prefix_width := font.get_string_size(prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var score_width := font.get_string_size(header.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x - prefix_width
+	var viewport_target := header.get_global_transform_with_canvas() * (header.size * 0.5 + Vector2(prefix_width * 0.5, 0))
+	var target := coin_layer.get_global_transform_with_canvas().affine_inverse() * viewport_target
+	if score_flash > 0.0:
+		var glow := AMBER
+		glow.a = 0.65 * score_flash / SCORE_FLASH
+		coin_layer.draw_line(target + Vector2(-score_width * 0.5, 21.0),
+			target + Vector2(score_width * 0.5, 21.0), glow, 2.0, true)
+	for coin in coins:
+		var origin: Vector2 = coin.origin
+		var lift := origin + Vector2(0.0, -18.0)
+		var age: float = coin.age
+		var at := origin.lerp(lift, 1.0 - pow(1.0 - minf(age / 0.09, 1.0), 2.0))
+		var radius := 8.0
+		if age >= 0.09:
+			var travel := (age - 0.09) / (COIN_FLIGHT - 0.09)
+			var t := travel * travel
+			var bend := lift.lerp(target, 0.45) + Vector2(48.0, -42.0)
+			at = lift.lerp(bend, t).lerp(bend.lerp(target, t), t)
+			radius *= 1.0 - 0.85 * smoothstep(0.65, 1.0, travel)
+		coin_layer.draw_circle(at, radius + 1.0, Color("#65401e"), true, -1.0, true)
+		coin_layer.draw_circle(at, radius, AMBER, true, -1.0, true)
+		coin_layer.draw_arc(at, radius * 0.65, 3.5, 5.1, 10, CREAM, 1.0, true)
+
 func refresh() -> void:
 	var playing := run.phase == Run.Phase.SHOOTING
 	var choosing_ball := run.phase == Run.Phase.REWARD
@@ -127,6 +184,8 @@ func refresh() -> void:
 	var equipping := run.phase == Run.Phase.RUNE_SLOT
 	var choosing := choosing_ball or choosing_rune
 	overlay.visible = not playing
+	if not playing:
+		clear_hit_feedback()
 	header.text = "第 %d / %d 關　　%d / %d 分" % [run.level + 1, Rules.GOALS.size(), run.score, Rules.GOALS[run.level]]
 	status.text = "氣球剩餘 %02d　·　箭矢 %d / %d" % [
 		run.field.active.size() + run.field.remaining, run.quiver.size() - run.quiver.count(-1),
@@ -161,11 +220,15 @@ func refresh() -> void:
 		start.text = "開始試射"
 	else:
 		heading.text = "六關通過" if run.phase == Run.Phase.WON else "本輪結束"
-		detail.text = "第 %d 關　%d / %d 分\n氣球 %d　＋　標記連鎖 %d　＋　符文 %d" % [
-			run.level + 1, run.score, Rules.GOALS[run.level], run.base_score, run.chain_score, run.rune_score]
+		detail.text = "第 %d 關　%d / %d 分\n氣球 %d　＋　標記連鎖 %d" % [
+			run.level + 1, run.score, Rules.GOALS[run.level], run.base_score, run.chain_score]
+		if Rules.ARROW_RUNES_ENABLED:
+			detail.text += "　＋　符文 %d" % run.rune_score
 		if choosing_ball:
 			heading.text = "選擇球種"
-			progress.text = "整備　01 選球　／　02 選符文　／　03 裝備箭位" if (run.level + 1) % 2 == 0 else "過關整備　／　球池"
+			progress.text = "過關整備　／　球池"
+			if Rules.ARROW_RUNES_ENABLED and (run.level + 1) % 2 == 0:
+				progress.text = "整備　01 選球　／　02 選符文　／　03 裝備箭位"
 			for option in rewards.size():
 				var kind := option + 1
 				var action := "提高出現率" if run.weights[kind] > 0 else "加入球池"

@@ -86,25 +86,29 @@ func tick(delta: float) -> void:
 	fire_cooldown = maxf(0.0, fire_cooldown - delta)
 	field.tick(delta)
 	var finished := false
-	while not shots.is_empty() and _advance_shot(shots[0], delta):
-		_settle_shot(shots.pop_front())
-		finished = true
-	for index in range(1, shots.size()):
-		_advance_shot(shots[index], delta)
+	var index := 0
+	while index < shots.size():
+		if _advance_shot(shots[index], delta):
+			_settle_shot(shots.pop_at(index))
+			finished = true
+		else:
+			index += 1
 	if finished:
 		_finish_volley()
 		changed.emit()
 
 func _advance_shot(shot: Shot, delta: float) -> bool:
 	var end := shot.position + Vector2.RIGHT * Rules.SPEED * delta
-	end.x = minf(end.x, Rules.FIELD.end.x)
+	var exit_x := Rules.FIELD.end.x + Rules.ARROW_LENGTH
 	for contact in shot.intersections(end, field.active):
+		if lerpf(shot.position.x, end.x, contact.time) > exit_x:
+			break
 		var balloon := field.take(contact.id)
 		if balloon.is_empty():
 			continue
 		_resolve_pop(shot, balloon)
 	shot.position = end
-	return end.x >= Rules.FIELD.end.x
+	return end.x >= exit_x
 
 func _resolve_pop(shot: Shot, first: Dictionary) -> void:
 	var pending: Array[Dictionary] = [first]
@@ -139,7 +143,7 @@ func choose(option: int) -> void:
 		return
 	if phase == Phase.REWARD:
 		weights[option + 1] += 4
-		if (level + 1) % 2 == 0:
+		if Rules.ARROW_RUNES_ENABLED and (level + 1) % 2 == 0:
 			phase = Phase.RUNE_REWARD
 			changed.emit()
 		else:

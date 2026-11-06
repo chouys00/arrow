@@ -12,6 +12,9 @@ var focused := true
 var acceptance_log: FileAccess
 var acceptance_console := false
 var acceptance_elapsed := 0.0
+var pop_voices: Array[AudioStreamPlayer] = []
+var next_pop_voice := 0
+var feedback_rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_bind_key(&"archer_up", KEY_W)
@@ -33,7 +36,8 @@ func _ready() -> void:
 	hud.reward_requested.connect(run.choose)
 	hud.rune_slot_requested.connect(run.equip_rune)
 	run.changed.connect(hud.refresh)
-	run.popped.connect(arena.pop)
+	_prepare_pop_audio()
+	run.popped.connect(_on_pop)
 	get_window().focus_exited.connect(_suspend)
 	get_window().focus_entered.connect(_resume)
 	hud.refresh()
@@ -83,7 +87,41 @@ func _bind_key(action: StringName, key: Key) -> void:
 
 func _start() -> void:
 	arena.effects.clear()
+	hud.clear_hit_feedback()
+	for voice in pop_voices:
+		voice.stop()
 	run.start(randi())
+
+func _prepare_pop_audio() -> void:
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = 22050
+	var samples := PackedByteArray()
+	samples.resize(2 * 1764)
+	for index in 1764:
+		var t := float(index) / stream.mix_rate
+		var attack := minf(t / 0.001, 1.0)
+		var release := 1.0 - smoothstep(0.05, 0.08, t)
+		var tone := sin(TAU * (640.0 * t - 3100.0 * t * t)) * exp(-68.0 * t)
+		var noise := feedback_rng.randf_range(-1.0, 1.0) * exp(-220.0 * t)
+		var sample := (0.64 * tone + 0.25 * noise) * attack * release
+		samples.encode_s16(index * 2, roundi(sample * 32767.0))
+	stream.data = samples
+	for index in 4:
+		var voice := AudioStreamPlayer.new()
+		voice.stream = stream
+		voice.volume_db = -13.0
+		add_child(voice)
+		pop_voices.append(voice)
+
+func _on_pop(at: Vector2, kind: int, points: int) -> void:
+	arena.pop(at, kind, points)
+	hud.launch_coin(arena.get_global_transform_with_canvas() * at)
+	var voice := pop_voices[next_pop_voice]
+	next_pop_voice = (next_pop_voice + 1) % pop_voices.size()
+	voice.stop()
+	voice.pitch_scale = feedback_rng.randf_range(0.93, 1.09)
+	voice.play()
 
 func _suspend() -> void:
 	focused = false

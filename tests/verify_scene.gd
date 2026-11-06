@@ -25,6 +25,7 @@ func _verify() -> void:
 	root.add_child(game)
 	game.run.start(1)
 	await physics_frame
+	game.get_window().focus_entered.emit()
 	var start_y: float = game.run.archer_y
 	_key(KEY_UP, true)
 	await create_timer(0.15).timeout
@@ -50,12 +51,25 @@ func _verify() -> void:
 	game._unhandled_input(click)
 	_check(game.run.shots.size() == 1 and game.run.shots[0].position.y == game.run.archer_y,
 		"Click far above archer still shoots horizontally")
+	_check(game.hud.coins.is_empty() and not game.pop_voices[0].playing,
+		"Shooting without a hit does not trigger feedback")
+	game.run.popped.emit(Vector2(400, 330), 0, 10)
+	_check(game.hud.coins.size() == 1 and game.pop_voices[0].playing,
+		"A pop starts both the coin and its sound")
+	game.hud._process(0.46)
+	_check(game.hud.coins.is_empty() and game.hud.score_flash > 0.0 and game.run.score == 0,
+		"Coin arrival flashes without changing the score")
 	game.run.start(1)
 	game.run.score = 30
 	# Restart through the UI signal, after injecting stale visual effects.
 	game.arena.effects.append({"age": 0.0})
+	game.run.popped.emit(Vector2(450, 330), 0, 10)
 	game.hud.start_requested.emit()
 	_check(game.run.score == 0 and game.run.results.is_empty(), "UI restart clears score")
 	_check(game.run.quiver.count(0) == 5 and game.arena.effects.is_empty(), "UI restart clears arrows and effects")
+	_check(game.hud.coins.is_empty() and game.hud.score_flash == 0.0,
+		"UI restart clears coins and score flash")
+	# Let the audio mixer release stopped playback before the test exits.
+	await create_timer(0.15).timeout
 	print("Scene verification failures: ", failures)
 	quit(1 if failures else 0)

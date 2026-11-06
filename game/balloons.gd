@@ -2,43 +2,59 @@ extends RefCounted
 
 const Rules = preload("res://game/rules.gd")
 
+const OPENING_HEIGHT := 485.0
+const WAVE_INTERVAL := 1.65
+const REFILL_DELAY := 0.6
+const EXIT_TAIL := 16.0
+
 var active: Array[Dictionary] = []
 var remaining := 0
 var base_weights := PackedFloat32Array()
-var random := RandomNumberGenerator.new()
-var cap := 0
 var next_id := 0
-var lane_y: Array[float] = []
+var refill: Dictionary[int, Vector2] = {}
+var rng: RandomNumberGenerator
 
-func begin(total: int, limit: int, weights: Array[int], rng: RandomNumberGenerator) -> void:
+func begin(total: int, limit: int, weights: Array[int], random: RandomNumberGenerator) -> void:
 	active.clear()
 	remaining = total
 	base_weights = PackedFloat32Array(weights)
-	random = rng
-	cap = limit
+	refill.clear()
 	next_id = 0
-	lane_y.clear()
-	var top := Rules.FIELD.position.y - Rules.BALLOON_MARGIN
-	var span := Rules.FIELD.size.y + 2.0 * Rules.BALLOON_MARGIN
-	for slot in cap:
-		# Offset distant lanes so groups line up when the arrow reaches them.
-		var flight := (_lane_x(slot) - Rules.ARCHER_X - Rules.ARROW_LENGTH) / Rules.SPEED
-		var phase := 48.0 + (slot % Rules.BALLOON_GROUPS) * span / Rules.BALLOON_GROUPS
-		lane_y.append(top + fposmod(phase + flight * Rules.BALLOON_SPEED, span))
-		_spawn(slot)
+	rng = random
+	var first := INF
+	for slot in mini(limit, total):
+		var x := 320.0 + slot * 810.0 / maxf(limit - 1, 1)
+		var balloon := _new_balloon(slot, x)
+		var crossing_age := (_entry_y(balloon) - OPENING_HEIGHT) / float(balloon.speed)
+		var flight := (_drift_x(balloon, crossing_age) - Rules.ARCHER_X - Rules.ARROW_LENGTH) / Rules.SPEED
+		var entry := (slot % Rules.BALLOON_GROUPS) * WAVE_INTERVAL + flight - crossing_age
+		balloon.entry_delay = entry
+		first = minf(first, entry)
+		active.append(balloon)
+	# Start the earliest ball just inside the mask, and the rest below it.
+	for balloon in active:
+		balloon.entry_delay -= first
+		if is_zero_approx(balloon.entry_delay):
+			balloon.pos.y -= 4.0
 
-func _lane_x(slot: int) -> float:
-	return 320.0 + slot * 810.0 / maxf(cap - 1, 1)
-
-func _spawn(slot: int) -> void:
-	if remaining <= 0:
-		return
-	# 開場與補位都依當下在場數量抽選，不預抽候補球種。
-	var kind := random.rand_weighted(effective_weights())
+func _new_balloon(slot: int, x: float) -> Dictionary:
+	var kind := rng.rand_weighted(effective_weights())
 	remaining -= 1
-	active.append({"id": next_id, "kind": kind, "slot": slot, "pos": Vector2(_lane_x(slot), lane_y[slot]),
-		"radius": 29.0 if kind == 2 else 26.0, "speed": Rules.BALLOON_SPEED})
+	var radius := 29.0 if kind == 2 else 26.0
+	var balloon := {"id": next_id, "kind": kind, "slot": slot, "lane_x": x,
+		"radius": radius, "speed": rng.randf_range(48.0, 72.0),
+		"amplitude": rng.randf_range(12.0, 28.0), "period": rng.randf_range(4.0, 7.0),
+		"phase": rng.randf_range(0.0, TAU), "age": 0.0, "entry_delay": 0.0}
+	balloon.pos = Vector2(_drift_x(balloon, 0.0), _entry_y(balloon))
 	next_id += 1
+	return balloon
+
+func _entry_y(balloon: Dictionary) -> float:
+	return Rules.FIELD.end.y + float(balloon.radius)
+
+func _drift_x(balloon: Dictionary, age: float) -> float:
+	return float(balloon.lane_x) + float(balloon.amplitude) * sin(
+		float(balloon.phase) + TAU * age / float(balloon.period))
 
 func effective_weights() -> PackedFloat32Array:
 	var result := base_weights.duplicate()
@@ -47,32 +63,50 @@ func effective_weights() -> PackedFloat32Array:
 	return result
 
 func tick(delta: float) -> void:
-	var top := Rules.FIELD.position.y - Rules.BALLOON_MARGIN
-	var span := Rules.FIELD.size.y + 2.0 * Rules.BALLOON_MARGIN
-	var wrapped: Array[int] = []
-	for slot in cap:
-		lane_y[slot] -= Rules.BALLOON_SPEED * delta
-		if lane_y[slot] < top:
-			lane_y[slot] = top + fposmod(lane_y[slot] - top, span)
-			wrapped.append(slot)
 	for balloon in active:
-		balloon.pos.y -= balloon.speed * delta
-		if balloon.pos.y < top:
-			balloon.pos.y = top + fposmod(balloon.pos.y - top, span)
-	for slot in wrapped:
-		if not active.any(func(balloon: Dictionary) -> bool: return balloon.slot == slot):
-			_spawn(slot)
+		balloon.previous_pos = balloon.pos
+		var delay: float = balloon.get("entry_delay", 0.0)
+		if delay > delta:
+			balloon.entry_delay = delay - delta
+			continue
+		var elapsed := delta - delay
+		balloon.pos.y -= balloon.speed * elapsed
+		# Stationary targets used by the rule checks have no drift.
+		if not balloon.has("lane_x"):
+			continue
+		balloon.entry_delay = 0.0
+		balloon.age += elapsed
+		if balloon.pos.y + balloon.radius + EXIT_TAIL <= Rules.FIELD.position.y:
+			balloon.pos.y = _entry_y(balloon)
+			balloon.age = 0.0
+			balloon.pos.x = _drift_x(balloon, 0.0)
+			balloon.previous_pos = balloon.pos
+		balloon.pos.x = _drift_x(balloon, balloon.age)
+	for slot in refill.keys():
+		var pending: Vector2 = refill[slot]
+		pending.y -= delta
+		if pending.y > 0.0:
+			refill[slot] = pending
+			continue
+		if remaining > 0:
+			active.append(_new_balloon(slot, pending.x))
+		refill.erase(slot)
 
 func take(id: int) -> Dictionary:
 	for index in active.size():
-		if active[index].id == id:
-			return active.pop_at(index)
+		if active[index].id != id:
+			continue
+		var balloon := active.pop_at(index) as Dictionary
+		if balloon.has("lane_x") and remaining > 0:
+			var slot: int = balloon.slot
+			refill[slot] = Vector2(balloon.lane_x, REFILL_DELAY)
+		return balloon
 	return {}
 
 func nearby(center: Vector2, radius: float) -> Array[int]:
 	var result: Array[int] = []
 	for balloon in active:
-		if center.distance_to(balloon.pos) <= radius:
+		if Rules.balloon_visible(balloon) and center.distance_to(balloon.pos) <= radius:
 			result.append(balloon.id)
 	result.sort()
 	return result

@@ -28,7 +28,7 @@ func _initialize() -> void:
 						visited = run.level
 						reached[visited] += 1
 						if misses == 1:
-							if not shoot(run, Vector2(120, 599)):
+							if not shoot(run, 599.0):
 								quit(1)
 								return
 					if run.phase != Run.Phase.SHOOTING:
@@ -43,7 +43,7 @@ func _initialize() -> void:
 						push_error("No aimable target")
 						quit(1)
 						return
-					if not shoot(run, targets[0].aim + Vector2(0, aiming.randf_range(-aim_error, aim_error))):
+					if not shoot(run, float(targets[0].aim) + aiming.randf_range(-aim_error, aim_error)):
 						quit(1)
 						return
 					if run.phase == Run.Phase.REWARD or run.phase == Run.Phase.WON:
@@ -70,32 +70,32 @@ func _initialize() -> void:
 func candidates(run: Run) -> Array[Dictionary]:
 	var targets: Array[Dictionary] = []
 	for balloon in run.field.active:
-		var dx: float = balloon.pos.x - run.origin().x
-		var dy: float = balloon.pos.y - run.archer_y
-		var a: float = balloon.speed * balloon.speed - Rules.SPEED * Rules.SPEED
-		var b: float = -2 * dy * balloon.speed
-		var t := (-b - sqrt(b * b - 4 * a * (dx * dx + dy * dy))) / (2 * a)
-		var aim := Vector2(balloon.pos.x, balloon.pos.y - balloon.speed * t)
-		if aim.y < 160 or aim.y > 560:
+		var dx: float = balloon.pos.x - run.origin().x - Rules.ARROW_LENGTH
+		var flight := maxf(dx / Rules.SPEED, 0.0)
+		var travel := maxf(flight - float(balloon.entry_delay), 0.0)
+		var y: float = balloon.pos.y - balloon.speed * travel
+		if y < 160 or y > 560:
 			continue
-		var value: float = Rules.BALLOON_POINTS[balloon.kind]
-		if balloon.kind == 2:
-			for other in run.field.active:
-				var predicted := Vector2(other.pos.x, other.pos.y - other.speed * t)
-				if other.id != balloon.id and predicted.distance_to(aim) <= Rules.BALLOON_BLAST:
-					value += Rules.BALLOON_POINTS[other.kind]
-		targets.append({"aim": aim, "value": value, "x": aim.x})
+		var value := 0
+		for other in run.field.active:
+			var other_dx: float = other.pos.x - run.origin().x - Rules.ARROW_LENGTH
+			var other_travel := maxf(other_dx / Rules.SPEED - float(other.entry_delay), 0.0)
+			var other_y: float = other.pos.y - other.speed * other_travel
+			if absf(other_y - y) <= other.radius:
+				value += Rules.BALLOON_POINTS[other.kind]
+		targets.append({"aim": y, "value": value, "x": balloon.pos.x})
 	targets.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a.x < b.x if a.value == b.value else a.value > b.value)
 	return targets
 
-func shoot(run: Run, aim: Vector2) -> bool:
-	if not run.fire(aim):
+func shoot(run: Run, y: float) -> bool:
+	run.move((y - run.archer_y) / Rules.MOVE_SPEED, 1.0)
+	if not run.fire():
 		push_error("Illegal simulated shot")
 		return false
-	for frame in 240:
+	for frame in 400:
 		run.tick(1.0 / 60.0)
-		if run.shot == null:
+		if run.shots.is_empty():
 			return true
-	push_error("Simulated shot exceeded four seconds")
+	push_error("Simulated shot did not settle")
 	return false

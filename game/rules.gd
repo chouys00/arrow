@@ -5,11 +5,18 @@ const CAPS := [12, 14, 16, 16, 16, 16]
 const GOALS := [30, 40, 50, 55, 60, 70]
 
 const ARROWS := 5
+const ARROW_RUNES_ENABLED := false
 const SPEED := 180.0
-const ARROW_LENGTH := 92.0
+const ARROW_LENGTH := 69.0
+const ARROW_TAIL := Vector2(-ARROW_LENGTH, 0.0)
+const ARROW_SHAFT_WIDTH := 2.5
+const ARROW_HEAD_UP := Vector2(-10.0, -4.0)
+const ARROW_HEAD_DOWN := Vector2(-10.0, 4.0)
+const ARROW_FEATHER_UP := ARROW_TAIL + Vector2(0.0, -4.0)
+const ARROW_FEATHER_DOWN := ARROW_TAIL + Vector2(0.0, 4.0)
+const ARROW_FEATHER_END := ARROW_TAIL + Vector2(12.0, 0.0)
+const ARROW_FEATHER_WIDTH := 2.0
 const FIRE_INTERVAL := 1.0
-const BALLOON_SPEED := 42.0
-const BALLOON_MARGIN := 29.0
 const BALLOON_GROUPS := 4
 const MOVE_SPEED := 340.0
 const BALLOON_NAMES := ["普通球", "金球", "爆裂球", "標記球"]
@@ -26,3 +33,8 @@ const GOLD_BONUS := 5
 const CHAIN_BONUS := 10
 const BALLOON_BLAST := 225.0
 const WIDE_HIT_MARGIN := 10.0
+
+static func balloon_visible(balloon: Dictionary) -> bool:
+	var y: float = balloon.pos.y
+	var radius: float = balloon.radius
+	return y + radius > FIELD.position.y and y - radius < FIELD.end.y

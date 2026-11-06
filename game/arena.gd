@@ -47,20 +47,18 @@ func _draw() -> void:
 			draw_circle(origin + Vector2(38.0 + index * 11.0, 0.0), 1.6, Color("#a5ad87"), true, -1, true)
 	_draw_archer(origin, Vector2.RIGHT)
 	for balloon in run.field.active:
-		var pos: Vector2 = balloon.pos
-		if pos.y >= field.position.y + 8 and pos.y <= field.end.y - 8:
+		if Rules.balloon_visible(balloon) or (balloon.pos.y < field.position.y
+				and balloon.pos.y + balloon.radius + 16.0 > field.position.y):
 			_draw_balloon(balloon)
 	for shot in run.shots:
 		var tip := shot.position
-		var side := Vector2.DOWN
-		var tail := tip - Vector2.RIGHT * Rules.ARROW_LENGTH
-		draw_line(tail, tip, PAPER, 2.5, true)
-		var shoulder := tip - Vector2.RIGHT * 10.0
-		draw_colored_polygon(PackedVector2Array([tip, shoulder + side * 4.0,
-			shoulder - side * 4.0]), Color("#f5c56c"))
-		var fletching := tail + Vector2.RIGHT * 12.0
-		draw_line(tail + side * 4.0, fletching, PAPER, 2.0, true)
-		draw_line(tail - side * 4.0, fletching, PAPER, 2.0, true)
+		draw_line(tip + Rules.ARROW_TAIL, tip, PAPER, Rules.ARROW_SHAFT_WIDTH, true)
+		draw_colored_polygon(PackedVector2Array([tip, tip + Rules.ARROW_HEAD_DOWN,
+			tip + Rules.ARROW_HEAD_UP]), Color("#f5c56c"))
+		draw_line(tip + Rules.ARROW_FEATHER_DOWN, tip + Rules.ARROW_FEATHER_END,
+			PAPER, Rules.ARROW_FEATHER_WIDTH, true)
+		draw_line(tip + Rules.ARROW_FEATHER_UP, tip + Rules.ARROW_FEATHER_END,
+			PAPER, Rules.ARROW_FEATHER_WIDTH, true)
 	for effect in effects:
 		var age: float = effect.age
 		var pos: Vector2 = effect.pos
@@ -70,8 +68,9 @@ func _draw() -> void:
 		draw_string(ThemeDB.fallback_font, pos + Vector2(-15, -24 - age * 56),
 			"+%d" % effect.points, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, color)
 	# Frame masks keep entering and exiting targets inside the range.
-	draw_rect(Rect2(0, 91, 1280, 37), INK)
+	draw_rect(Rect2(0, 0, 1280, field.position.y), INK)
 	draw_rect(Rect2(0, field.end.y, 1280, 118), INK)
+	draw_rect(Rect2(field.end.x, 0, 1280 - field.end.x, 720), INK)
 	draw_rect(field, LINE, false, 2.0)
 
 func _draw_archer(at: Vector2, direction: Vector2) -> void:
