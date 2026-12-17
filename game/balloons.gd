@@ -12,10 +12,12 @@ var remaining := 0
 var base_weights := PackedFloat32Array()
 var next_id := 0
 var refill: Dictionary[int, Vector2] = {}
+var spawned_by_kind := [0, 0, 0, 0]
 var rng: RandomNumberGenerator
 
 func begin(total: int, limit: int, weights: Array[int], random: RandomNumberGenerator) -> void:
 	active.clear()
+	spawned_by_kind = [0, 0, 0, 0]
 	remaining = total
 	base_weights = PackedFloat32Array(weights)
 	refill.clear()
@@ -39,6 +41,7 @@ func begin(total: int, limit: int, weights: Array[int], random: RandomNumberGene
 
 func _new_balloon(slot: int, x: float) -> Dictionary:
 	var kind := rng.rand_weighted(effective_weights())
+	spawned_by_kind[kind] += 1
 	remaining -= 1
 	var radius := 29.0 if kind == 2 else 26.0
 	var balloon := {"id": next_id, "kind": kind, "slot": slot, "lane_x": x,

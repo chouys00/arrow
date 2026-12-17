@@ -133,7 +133,10 @@ func _finish_volley() -> void:
 		return
 	if score >= Rules.GOALS[level]:
 		results.append(score)
-		phase = Phase.WON if level + 1 == Rules.GOALS.size() else Phase.REWARD
+		if Rules.BUILD_REWARDS_ENABLED and level + 1 < Rules.GOALS.size():
+			phase = Phase.REWARD
+		else:
+			_advance()
 	elif quiver.count(-1) == Rules.ARROWS or (field.active.is_empty() and field.remaining == 0):
 		results.append(score)
 		phase = Phase.LOST
@@ -142,7 +145,7 @@ func choose(option: int) -> void:
 	if option < 0 or option >= 3:
 		return
 	if phase == Phase.REWARD:
-		weights[option + 1] += 4
+		weights[option + 1] += Rules.BALLOON_WEIGHT_STEP
 		if Rules.ARROW_RUNES_ENABLED and (level + 1) % 2 == 0:
 			phase = Phase.RUNE_REWARD
 			changed.emit()

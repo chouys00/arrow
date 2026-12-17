@@ -66,7 +66,7 @@ func _draw() -> void:
 		color.a = 1.0 - age / 0.8
 		draw_arc(pos, 18.0 + age * 80.0, 0, TAU, 32, color, 2.0, true)
 		draw_string(ThemeDB.fallback_font, pos + Vector2(-15, -24 - age * 56),
-			"+%d" % effect.points, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, color)
+			"+" + Rules.score_text(effect.points), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, color)
 	# Frame masks keep entering and exiting targets inside the range.
 	draw_rect(Rect2(0, 0, 1280, field.position.y), INK)
 	draw_rect(Rect2(0, field.end.y, 1280, 118), INK)

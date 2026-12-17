@@ -9,6 +9,9 @@ next_stage: null
 handoff_mode: continue-current-work
 checkpoint_policy: record-only
 blocking_acceptance_open: true
+current_head: 75d4328
+last_reviewed: 2026-12-16
+current_status_document: docs/NEXT_TASK_HANDOFF.md
 workflow:
   run_id: windstring-demo-20261105
   status: blocked
@@ -17,7 +20,7 @@ workflow:
   auto_continue: false
   new_task_per_stage: true
   completed_stages: [A1, A2, A3]
-  stop_reason: "僅剩 Windows 完整原生持續按鍵切換操作證據；Chrome 真正切換分頁已補驗。使用者已將 REQ-006 三位首次玩家試玩改為選做，不再阻擋放行。"
+  stop_reason: "A4 形式放行仍缺 Windows 完整原生持續按鍵切換操作證據；此外目前六關整合版的平衡結論與雙平台重匯出驗證尚未確認，詳見 docs/NEXT_TASK_HANDOFF.md。REQ-006 三位首次玩家試玩為選做，不阻擋放行。"
 model_policy:
   strategy: lowest-sufficient
   authorization_source: null
@@ -41,7 +44,7 @@ execution:
 documents:
   spec: docs/PROJECT_SPEC.md
   roadmap: docs/PROJECT_ROADMAP.md
-  status: null
+  status: docs/NEXT_TASK_HANDOFF.md
   log: null
   decisions: docs/DECISIONS.md
   handoff: docs/NEXT_TASK_HANDOFF.md

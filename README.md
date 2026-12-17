@@ -1,15 +1,17 @@
 # 風弦 Windstring
 
-夜間靶場的單人射擊構築 Demo，一輪六關。每關五支箭，門檻依序為 30／40／50／55／60／70 分。開局只有普通球。前五關達標後從三種特殊球中選一種加入球池，重選會提高出現率。試玩版暫停箭矢符文。第 6 關達標直接結算。
+夜間靶場的單人射擊構築 Demo，一輪六關。每關五支箭，門檻依序為 12／14／16／16／17／18 分。2026-12-17 起暫時關閉過關三選一與箭矢符文，先校準基本箭；全程只有普通球。第 6 關達標直接結算。
 
-球種在開場及補位當下抽選：普通球基礎權重 6，特殊球每選一次加 4；場上每有一顆同種球，該種類的有效權重乘以 0.5，再依所有有效權重的比例抽選。射破後會恢復該球種的抽選權重，未加入球池的種類不會出現。各關總球數及在場上限維持不變。2026-11-06 改用此規則後，下方舊版平衡通關率不代表新版結果。
+三選一重新啟用時，球種在開場及補位當下依基礎權重抽選：普通球權重 6，特殊球每選一次加 1（第一次約占 14%），不再依在場同種球數打折。
+
+目前狀態、已驗證項目與下一步以 [下一步交接](docs/NEXT_TASK_HANDOFF.md) 為準；本頁下方驗收紀錄多為歷史版本，不代表目前結論。
 
 ## 試玩
 
-- **Windows**　執行 `build/windows/Windstring-new.exe`（重新匯出的新版）。
+- **Windows**　執行 `build/windows/Windstring.exe`。`build/` 不納入 Git；若本機沒有產物，先依下方「重建」匯出。
 - **Chrome**　從專案目錄執行 `python -m http.server 8765 --bind 127.0.0.1 --directory build/web`，再開啟 [本機試玩頁](http://127.0.0.1:8765/)。
 - **操作**　W／S 或 ↑／↓ 上下移動，在靶場內按左鍵向右平射。按 1–5 或點下方箭筒選箭。Enter 可按下已聚焦的選項。
-- **射擊提示**　箭會穿過沿途的氣球，飛到靶場右緣約需 5.7 秒。先移到氣球將經過的高度，抓準時機讓一箭連中 3～4 顆。兩次射擊至少間隔 1 秒，可以有多支箭同時在場。金球和標記球各 20 分。爆裂球會引爆附近的球，標記球讓同一箭後續破裂的球各多 5 分。
+- **射擊提示**　箭會穿過沿途的氣球，飛到靶場右緣約需 5.7 秒。先移到氣球將經過的高度，抓準時機讓一箭連中 3～4 顆。兩次射擊至少間隔 1 秒，可以有多支箭同時在場。金球 2 分、標記球 1.5 分。爆裂球會引爆附近的球，標記球讓同一箭後續破裂的球各多 0.3 分。
 
 ## 重建
 
@@ -30,9 +32,12 @@ Copy-Item assets/OFL.txt,assets/Godot-LICENSE.txt,assets/Godot-COPYRIGHT.txt bui
 
 ## 驗收紀錄
 
-- 整合版的規則與場景測試均為 0 失敗。Windows 和網頁版皆已重新匯出，並以 Godot 載入封包執行場景測試。整合版的平衡模擬結果見[六關平衡紀錄](docs/BALANCE_SIX_LEVELS.md)。
+目前版本（`75d4328`）於 2026-12-16 在雲端 Linux 以 Godot 4.7.1 驗證：匯入成功、規則測試 0 失敗、場景測試在虛擬螢幕下 0 失敗（Linux headless 下場景測試有 1 項環境相關失敗，見交接文件）。2026-12-17 基本箭模擬顯示舊門檻遠低於基本箭輸出，已暫關三選一並改用基本箭門檻校準，詳見 [六關平衡紀錄](docs/BALANCE_SIX_LEVELS.md)。
 
-- 六關版已完成三輪、合計 2,400 場自動平衡模擬。最終獨立場次加入 ±16 像素瞄準誤差及每關一次落空，四種構築整輪通關率 97%～99%；這是預判射擊模擬，不能當作真人通關率。詳見 [六關平衡紀錄](docs/BALANCE_SIX_LEVELS.md)。以下三關紀錄為歷史版本。
+以下為歷史紀錄，對應舊規則／舊產物，不作為目前版本通過證據：
+
+- 2026-11-06 整合版當時規則與場景測試均為 0 失敗，Windows 和網頁版曾重新匯出並以 Godot 載入封包執行場景測試；產物未納入 Git，須以目前提交重建重驗。
+- 六關平衡調整期間曾完成三輪、合計 2,400 場自動模擬；該數據對應舊氣球密度與符文流程，不能沿用為目前整合版結論。
 
 - 慢速箭與新版整備面板已在桌面 Chrome 試射。固定場次 2 通過前兩關，在第二關選球後選鍍金符文、裝到第 5 格，第三關命中金球得 25 分，結算顯示符文加成 5 分。Godot 同場次規則測試通關，分數為 30／70／85。
 - 本機已同步遠端 `a9c435e` 並重新匯出 Windows 與 Web。以下本機自主驗收紀錄及 `docs/evidence/` 對應先前版本，不能作為新版球池、符文整備與慢速箭的驗收證據。舊 Windows 程式執行中，因此新版暫存為 `Windstring-new.exe`。
@@ -52,7 +57,7 @@ Copy-Item assets/OFL.txt,assets/Godot-LICENSE.txt,assets/Godot-COPYRIGHT.txt bui
 
 ## 自主驗收工具
 
-Windows 可用 `build/windows/Windstring.exe -- --seed 1 --acceptance-log D:/project/arrow/build/windows/telemetry.jsonl` 啟用唯讀診斷。未傳參數時不寫入診斷紀錄；場次與診斷參數可並用，不會調整規則或時間倍率。
+Windows 可用 `build/windows/Windstring.exe -- --seed 1 --acceptance-log <專案目錄>/build/windows/telemetry.jsonl` 啟用唯讀診斷。未傳參數時不寫入診斷紀錄；場次與診斷參數可並用，不會調整規則或時間倍率。
 
 匯出 Web 後，執行 `node tests/prepare-web-acceptance.cjs` 產生額外驗收入口，再執行 `node tests/serve-web.cjs`。一般試玩使用 `http://127.0.0.1:8765/`；驗收入口使用 `http://127.0.0.1:8765/acceptance.html`，固定場次 1 並輸出 `ACCEPTANCE` console 訊息、提供 Canvas 外的離焦按鈕。
 
@@ -60,10 +65,10 @@ Windows 可用 `build/windows/Windstring.exe -- --seed 1 --acceptance-log D:/pro
 
 ```powershell
 Push-Location build/windows
-godot --headless --path . --main-pack ./Windstring.exe --script D:/project/arrow/tests/verify_scene.gd -- --packed
+godot --headless --path . --main-pack ./Windstring.exe --script $(Resolve-Path ../../tests/verify_scene.gd) -- --packed
 Pop-Location
 Push-Location build/web
-godot --headless --path . --main-pack ./index.pck --script D:/project/arrow/tests/verify_scene.gd -- --packed
+godot --headless --path . --main-pack ./index.pck --script $(Resolve-Path ../../tests/verify_scene.gd) -- --packed
 Pop-Location
 ```
 

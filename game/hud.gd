@@ -8,7 +8,7 @@ const AMBER := Color("#f5c56c")
 const COIN_FLIGHT := 0.45
 const SCORE_FLASH := 0.18
 const BALL_SYMBOLS := ["◆", "×", "+"]
-const BALL_EFFECTS := ["每顆 20 分", "炸開附近氣球", "每顆 20 分，同一箭後續破球多 5 分"]
+const BALL_EFFECTS := ["每顆 2 分", "炸開附近氣球", "每顆 1.5 分，同一箭後續破球多 0.3 分"]
 
 signal start_requested
 signal slot_requested(slot: int)
@@ -186,13 +186,13 @@ func refresh() -> void:
 	overlay.visible = not playing
 	if not playing:
 		clear_hit_feedback()
-	header.text = "第 %d / %d 關　　%d / %d 分" % [run.level + 1, Rules.GOALS.size(), run.score, Rules.GOALS[run.level]]
+	header.text = "第 %d / %d 關　　%s / %s 分" % [run.level + 1, Rules.GOALS.size(), Rules.score_text(run.score), Rules.score_text(Rules.GOALS[run.level])]
 	status.text = "氣球剩餘 %02d　·　箭矢 %d / %d" % [
 		run.field.active.size() + run.field.remaining, run.quiver.size() - run.quiver.count(-1),
 		Rules.ARROWS]
 	var shot_status := "移到氣球即將經過的高度　｜　1–5 選箭"
 	if run.last_shot >= 0:
-		shot_status = "上一箭 +%d 分" % run.last_shot
+		shot_status = "上一箭 +%s 分" % Rules.score_text(run.last_shot)
 	if not run.shots.is_empty():
 		shot_status += "　｜　%d 支箭飛行中" % run.shots.size()
 	footer.text = "W/S 或 ↑↓ 移動　｜　左鍵水平射擊\n%s" % shot_status
@@ -215,15 +215,16 @@ func refresh() -> void:
 			rune_slots[slot].text = "%02d\n%s" % [slot + 1, _arrow_label(slot)]
 	if run.phase == Run.Phase.READY:
 		heading.text = "風弦"
-		detail.text = "夜間靶場　/　每關五支箭，連過六關\n\nW/S 或 ↑↓ 移動　｜　左鍵水平射擊　｜　1–5 選箭\n青色 ○ 普通　　金色 ◆ 20 分　　紅色 × 爆裂　　紫色 + 標記 20 分"
+		detail.text = "夜間靶場　/　每關五支箭，連過六關\n\nW/S 或 ↑↓ 移動　｜　左鍵水平射擊　｜　1–5 選箭\n青色 ○ 普通　　金色 ◆ 2 分　　紅色 × 爆裂　　紫色 + 標記 1.5 分"
 
 		start.text = "開始試射"
 	else:
 		heading.text = "六關通過" if run.phase == Run.Phase.WON else "本輪結束"
-		detail.text = "第 %d 關　%d / %d 分\n氣球 %d　＋　標記連鎖 %d" % [
-			run.level + 1, run.score, Rules.GOALS[run.level], run.base_score, run.chain_score]
+		detail.text = "第 %d 關　%s / %s 分\n氣球 %s　＋　標記連鎖 %s" % [
+			run.level + 1, Rules.score_text(run.score), Rules.score_text(Rules.GOALS[run.level]),
+			Rules.score_text(run.base_score), Rules.score_text(run.chain_score)]
 		if Rules.ARROW_RUNES_ENABLED:
-			detail.text += "　＋　符文 %d" % run.rune_score
+			detail.text += "　＋　符文 %s" % Rules.score_text(run.rune_score)
 		if choosing_ball:
 			heading.text = "選擇球種"
 			progress.text = "過關整備　／　球池"
@@ -247,7 +248,7 @@ func refresh() -> void:
 			detail.text = "%s　｜　%s\n選定箭位後進入下一關，符文只對該箭位生效。" % [
 				Rules.RUNE_NAMES[run.pending_rune], Rules.RUNE_TEXT[run.pending_rune]]
 		else:
-			detail.text += "\n整輪得分 %d　｜　場次 %d" % [run.results.reduce(func(a: int, b: int) -> int: return a + b, 0), run.seed_value]
+			detail.text += "\n整輪得分 %s　｜　場次 %d" % [Rules.score_text(run.results.reduce(func(a: int, b: int) -> int: return a + b, 0)), run.seed_value]
 			start.text = "重新開局"
 	if choosing:
 		rewards[0].grab_focus()
