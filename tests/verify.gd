@@ -15,7 +15,7 @@ func _initialize() -> void:
 	_test_rewards()
 	_test_spawn_weights()
 	_test_campaign()
-	_test_six_levels()
+	_test_twelve_levels()
 	print("Verification failures: ", failures)
 	quit(1 if failures else 0)
 
@@ -27,7 +27,7 @@ func _check(condition: bool, message: String) -> void:
 func _test_flow() -> void:
 	var run := Run.new()
 	run.start(42)
-	_check(run.field.remaining == 12 and run.field.active.size() == 12, "Opening counts")
+	_check(run.field.remaining == Rules.TOTALS[0] - 12 and run.field.active.size() == 12, "Opening counts")
 	_check(run.field.active.filter(Rules.balloon_visible).size() == 1, "First balloon peeks in from below")
 	for opening_balloon in run.field.active:
 		_check(opening_balloon.pos.y > Rules.FIELD.end.y, "Opening starts at lower edge")
@@ -36,14 +36,14 @@ func _test_flow() -> void:
 	balloon.entry_delay = 0.0
 	balloon.pos.y = Rules.FIELD.position.y - float(balloon.radius) - 20.0
 	run.field.tick(0.01)
-	_check(balloon.pos.y > Rules.FIELD.end.y and run.field.active.size() == 12, "Wrap keeps the same balloon")
+	_check(not run.field.active.has(balloon) and run.field.active.size() == 11,
+		"Escaped balloon disappears and consumes the supply clock")
 	var slot: int = balloon.slot
-	run.field.take(balloon.id)
 	run.field.tick(0.59)
-	_check(run.field.active.size() == 11 and run.field.remaining == 12, "Refill waits")
+	_check(run.field.active.size() == 11 and run.field.remaining == Rules.TOTALS[0] - 12, "Refill waits")
 	run.field.tick(0.02)
 	var replacement := run.field.active.back() as Dictionary
-	_check(run.field.active.size() == 12 and run.field.remaining == 11
+	_check(run.field.active.size() == 12 and run.field.remaining == Rules.TOTALS[0] - 13
 		and replacement.slot == slot and replacement.pos.y - replacement.radius >= Rules.FIELD.end.y,
 		"Refill preserves cap and starts below the field")
 	run.field.active.clear()
@@ -59,9 +59,9 @@ func _test_flow() -> void:
 	run.score = Rules.GOALS[0] - 10
 	run.field.active.assign([_balloon(10, 0, Vector2(300, 365))])
 	_shoot(run)
-	_check(run.phase == Run.Phase.SHOOTING and run.level == 1
+	_check(run.phase == Run.Phase.REWARD and run.level == 0
 		and run.results == [Rules.GOALS[0]],
-		"Last arrow reaching threshold advances directly while build rewards are off")
+		"Last arrow reaching threshold opens the reward choice")
 	run.start(42)
 	run.field.remaining = 0
 	run.field.active.assign([_balloon(10, 0, Vector2(300, 365))])
@@ -114,7 +114,7 @@ func _test_density() -> void:
 			_shoot(run, 485.0)
 			best = maxi(best, run.last_shot / 10)
 		best_hits.append(best)
-	_check(best_hits == [3, 4, 4, 4, 4, 4], "Opening layout supports three to four direct hits")
+	_check(best_hits == [3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], "Opening layout supports three to four direct hits")
 	print("Opening maximum direct hits by level: ", best_hits)
 
 func _test_volley() -> void:
@@ -142,22 +142,19 @@ func _test_volley() -> void:
 	_check(not run.fire(), "Cannot spend another arrow once goal is reached")
 	for frame in 120:
 		run.tick(1.0 / 60.0)
-	_check(run.phase == Run.Phase.SHOOTING and run.level == 1 and run.results == [Rules.GOALS[0] + 10],
-		"Wide rune grazes balloon and settles before advancing")
+	_check(run.phase == Run.Phase.REWARD and run.level == 0 and run.results == [Rules.GOALS[0] + 10],
+		"Wide rune grazes balloon and settles into the reward choice")
 
 func _test_rewards() -> void:
 	var run := Run.new()
 	run.start(71)
 	_check(_only_ball_kinds(run, [0]), "Only normal balloons before the first choice")
 	_clear_level(run)
-	_check(run.level == 1 and run.phase == Run.Phase.SHOOTING,
-		"Build rewards off: clearing advances without a choice")
-	_check(_only_ball_kinds(run, [0]), "Build rewards off: no special balloons are introduced")
-	# The dormant reward path still applies the configured weight step.
-	run.phase = Run.Phase.REWARD
+	_check(run.level == 0 and run.phase == Run.Phase.REWARD,
+		"Clearing a level opens the three-choice reward")
 	run.choose(1)
-	_check(run.level == 2 and run.weights == [6, 0, Rules.BALLOON_WEIGHT_STEP, 0],
-		"Reward choice adds one weight step to the chosen kind")
+	_check(run.level == 1 and run.phase == Run.Phase.SHOOTING and run.weights == [6, 0, Rules.BALLOON_WEIGHT_STEP, 0],
+		"Reward choice adds one weight step to the chosen kind and advances")
 	_check(_only_ball_kinds(run, [0, 2]), "Explosive choice cannot introduce gold or marked balloons")
 	run.field.active.assign([_balloon(0, 1, Vector2(300, 365))])
 	_shoot(run)
@@ -212,7 +209,10 @@ func _test_campaign() -> void:
 	for seed_number in range(1, 160):
 		var run := Run.new()
 		run.start(seed_number)
-		while run.phase == Run.Phase.SHOOTING:
+		while run.phase == Run.Phase.SHOOTING or run.phase == Run.Phase.REWARD:
+			if run.phase == Run.Phase.REWARD:
+				run.choose(run.level % 3)
+				continue
 			var targets := run.field.active.filter(func(b: Dictionary) -> bool:
 				return b.pos.y > 170 and b.pos.y < 570)
 			while targets.is_empty():
@@ -226,25 +226,27 @@ func _test_campaign() -> void:
 			var y: float = target.pos.y - target.speed * distance / Rules.SPEED
 			_shoot(run, y)
 		if run.phase == Run.Phase.WON and run.rune_score == 0:
-			print("Base-arrow campaign, seed ", seed_number, " scores ", run.results)
+			print("Build campaign, seed ", seed_number, " scores ", run.results)
 			return
-	_check(false, "Base-arrow campaign did not win")
+	_check(false, "Build campaign did not win")
 
-func _test_six_levels() -> void:
-	_check(Rules.GOALS.size() == 6 and Rules.TOTALS.size() == 6 and Rules.CAPS.size() == 6, "Six complete level definitions")
+func _test_twelve_levels() -> void:
+	_check(Rules.GOALS.size() == 12 and Rules.TOTALS.size() == 12 and Rules.CAPS.size() == 12, "Twelve complete level definitions")
 	var run := Run.new()
 	run.start(7)
-	for level in 6:
-		_check(run.level == level and run.phase == Run.Phase.SHOOTING, "Each of six levels begins shooting")
+	for level in 12:
+		_check(run.level == level and run.phase == Run.Phase.SHOOTING, "Each of twelve levels begins shooting")
 		_clear_level(run)
-		if level == 5:
-			_check(run.phase == Run.Phase.WON and run.results.size() == 6, "Final clear wins immediately without useless rewards")
+		if level == 11:
+			_check(run.phase == Run.Phase.WON and run.results.size() == 12, "Final clear wins immediately without useless rewards")
 			break
-		_check(run.phase == Run.Phase.SHOOTING and run.level == level + 1,
-			"Clearing starts the next level directly while build rewards are off")
+		_check(run.phase == Run.Phase.REWARD and run.level == level,
+			"Clearing opens the reward choice")
+		while run.phase == Run.Phase.REWARD:
+			run.choose(level % 3)
 	_check(run.slot_runes.count(-1) == 5, "No rune equipment in the demo campaign")
 	run.start(7)
-	_check(run.level == 0 and run.results.is_empty() and run.slot_runes.count(-1) == 5, "Restart after six-level victory resets progression")
+	_check(run.level == 0 and run.results.is_empty() and run.slot_runes.count(-1) == 5, "Restart after twelve-level victory resets progression")
 
 func _shoot(run: Run, y: float = 365.0) -> void:
 

@@ -138,6 +138,8 @@ func clear_hit_feedback() -> void:
 	coin_layer.queue_redraw()
 
 func _process(delta: float) -> void:
+	if run.phase == Run.Phase.SHOOTING:
+		refresh()
 	if coins.is_empty() and score_flash <= 0.0:
 		return
 	score_flash = maxf(0.0, score_flash - delta)
@@ -187,9 +189,9 @@ func refresh() -> void:
 	if not playing:
 		clear_hit_feedback()
 	header.text = "第 %d / %d 關　　%s / %s 分" % [run.level + 1, Rules.GOALS.size(), Rules.score_text(run.score), Rules.score_text(Rules.GOALS[run.level])]
-	status.text = "氣球剩餘 %02d　·　箭矢 %d / %d" % [
+	status.text = "氣球剩餘 %02d　·　箭矢 %d / %d　·　陣風 %d（G）　·　風勢 %d%%（本關 +%d%%）" % [
 		run.field.active.size() + run.field.remaining, run.quiver.size() - run.quiver.count(-1),
-		Rules.ARROWS]
+		Rules.ARROWS, run.gust_charges, int(run.wind_meter), int(run.current_wind_gain())]
 	var shot_status := "移到氣球即將經過的高度　｜　1–5 選箭"
 	if run.last_shot >= 0:
 		shot_status = "上一箭 +%s 分" % Rules.score_text(run.last_shot)
@@ -215,11 +217,11 @@ func refresh() -> void:
 			rune_slots[slot].text = "%02d\n%s" % [slot + 1, _arrow_label(slot)]
 	if run.phase == Run.Phase.READY:
 		heading.text = "風弦"
-		detail.text = "夜間靶場　/　每關五支箭，連過六關\n\nW/S 或 ↑↓ 移動　｜　左鍵水平射擊　｜　1–5 選箭\n青色 ○ 普通　　金色 ◆ 2 分　　紅色 × 爆裂　　紫色 + 標記 1.5 分"
+		detail.text = "夜間靶場　/　每關五支箭，連過十二關\n\nW/S 或 ↑↓ 移動　｜　左鍵水平射擊　｜　1–5 選箭\n青色 ○ 普通　　金色 ◆ 2 分　　紅色 × 爆裂　　紫色 + 標記 1.5 分"
 
 		start.text = "開始試射"
 	else:
-		heading.text = "六關通過" if run.phase == Run.Phase.WON else "本輪結束"
+		heading.text = "十二關通過" if run.phase == Run.Phase.WON else "本輪結束"
 		detail.text = "第 %d 關　%s / %s 分\n氣球 %s　＋　標記連鎖 %s" % [
 			run.level + 1, Rules.score_text(run.score), Rules.score_text(Rules.GOALS[run.level]),
 			Rules.score_text(run.base_score), Rules.score_text(run.chain_score)]

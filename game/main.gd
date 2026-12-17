@@ -21,6 +21,7 @@ func _ready() -> void:
 	_bind_key(&"archer_up", KEY_UP)
 	_bind_key(&"archer_down", KEY_S)
 	_bind_key(&"archer_down", KEY_DOWN)
+	_bind_key(&"gust", KEY_G)
 	for slot in Rules.ARROWS:
 		_bind_key(StringName("slot_%d" % slot), KEY_1 + slot)
 	InputMap.add_action(&"shoot")
@@ -143,6 +144,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var click: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
 		if Rules.FIELD.has_point(click):
 			run.fire()
+	if event.is_action_pressed(&"gust"):
+		run.gust()
 	for slot in Rules.ARROWS:
 		if event.is_action_pressed(StringName("slot_%d" % slot)):
 			run.select(slot)

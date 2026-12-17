@@ -27,6 +27,11 @@ var quiver: Array[int] = []
 var selected := 0
 var slot_runes: Array[int] = []
 var pending_rune := -1
+var gust_charges := 0
+var wind_meter := 0.0
+var level_time := 0.0
+var goal_time := -1.0
+var extra_rewards := 0
 
 func start(seed_number: int) -> void:
 	seed_value = seed_number
@@ -37,6 +42,9 @@ func start(seed_number: int) -> void:
 	slot_runes.resize(Rules.ARROWS)
 	slot_runes.fill(-1)
 	pending_rune = -1
+	gust_charges = 0
+	wind_meter = 0.0
+	extra_rewards = 0
 	_begin_level()
 
 func _begin_level() -> void:
@@ -52,6 +60,9 @@ func _begin_level() -> void:
 	quiver.resize(Rules.ARROWS)
 	quiver.fill(0)
 	selected = 0
+	level_time = 0.0
+	goal_time = -1.0
+	gust_charges = mini(Rules.GUST_CAP, gust_charges + Rules.GUST_PER_LEVEL)
 	field.begin(Rules.TOTALS[level], Rules.CAPS[level], weights, rng)
 	changed.emit()
 
@@ -60,6 +71,23 @@ func move(axis: float, delta: float) -> void:
 
 func origin() -> Vector2:
 	return Vector2(Rules.ARCHER_X, archer_y)
+
+func live_score() -> int:
+	var total := score
+	for shot in shots:
+		total += shot.total()
+	return total
+
+func current_wind_gain() -> float:
+	return Rules.wind_gain(goal_time if goal_time >= 0.0 else level_time)
+
+func gust() -> bool:
+	if phase != Phase.SHOOTING or gust_charges <= 0:
+		return false
+	gust_charges -= 1
+	field.gust()
+	changed.emit()
+	return true
 
 func select(slot: int) -> void:
 	if phase == Phase.SHOOTING and slot >= 0 and slot < quiver.size() and quiver[slot] >= 0:
@@ -83,6 +111,7 @@ func fire() -> bool:
 func tick(delta: float) -> void:
 	if phase != Phase.SHOOTING:
 		return
+	level_time += delta
 	fire_cooldown = maxf(0.0, fire_cooldown - delta)
 	field.tick(delta)
 	var finished := false
@@ -93,7 +122,12 @@ func tick(delta: float) -> void:
 			finished = true
 		else:
 			index += 1
+	if goal_time < 0.0 and live_score() >= Rules.GOALS[level]:
+		goal_time = level_time
 	if finished:
+		_finish_volley()
+		changed.emit()
+	elif shots.is_empty() and field.active.is_empty() and field.remaining == 0:
 		_finish_volley()
 		changed.emit()
 
@@ -133,6 +167,10 @@ func _finish_volley() -> void:
 		return
 	if score >= Rules.GOALS[level]:
 		results.append(score)
+		wind_meter += Rules.wind_gain(goal_time if goal_time >= 0.0 else level_time)
+		while wind_meter >= Rules.WIND_FULL:
+			wind_meter -= Rules.WIND_FULL
+			extra_rewards += 1
 		if Rules.BUILD_REWARDS_ENABLED and level + 1 < Rules.GOALS.size():
 			phase = Phase.REWARD
 		else:
@@ -146,6 +184,10 @@ func choose(option: int) -> void:
 		return
 	if phase == Phase.REWARD:
 		weights[option + 1] += Rules.BALLOON_WEIGHT_STEP
+		if extra_rewards > 0:
+			extra_rewards -= 1
+			changed.emit()
+			return
 		if Rules.ARROW_RUNES_ENABLED and (level + 1) % 2 == 0:
 			phase = Phase.RUNE_REWARD
 			changed.emit()

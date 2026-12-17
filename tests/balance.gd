@@ -40,6 +40,7 @@ func _initialize() -> void:
 		var popped := [0, 0, 0, 0]
 		var spawned := [0, 0, 0, 0]
 		var waits := 0.0
+		var clear_times: Array[float] = []
 		var shots := 0
 		for seed_number in range(seed_start, seed_start + seeds):
 			var aiming := RandomNumberGenerator.new()
@@ -56,6 +57,8 @@ func _initialize() -> void:
 			run.level = Rules.GOALS.size() - 1
 			var guard := 0
 			var shots_in_run := 0
+			var cumulative := 0
+			var cleared := false
 			while run.phase == Run.Phase.SHOOTING:
 				guard += 1
 				if guard > 40:
@@ -76,6 +79,10 @@ func _initialize() -> void:
 					quit(1)
 					return
 				per_arrow.append(run.last_shot)
+				cumulative += run.last_shot
+				if not cleared and cumulative >= Rules.GOALS[level]:
+					cleared = true
+					clear_times.append(snappedf(run.level_time, 0.01))
 				if run.phase != Run.Phase.SHOOTING and run.quiver.count(-1) < Rules.ARROWS \
 						and not (run.field.active.is_empty() and run.field.remaining == 0):
 					run.results.clear()
@@ -91,7 +98,7 @@ func _initialize() -> void:
 			"level": level + 1, "weights": weights, "wait": max_wait,
 			"aim_error": aim_error, "seeds": seeds, "totals": totals,
 			"per_arrow": per_arrow, "popped": popped, "spawned": spawned,
-			"avg_wait": snappedf(waits / maxf(shots, 1), 0.01),
+			"avg_wait": snappedf(waits / maxf(shots, 1), 0.01), "clear_times": clear_times,
 			"blast_radius": Rules.BALLOON_BLAST, "mark_bonus": Rules.MARK_BONUS,
 			"points": Rules.BALLOON_POINTS,
 		}))
