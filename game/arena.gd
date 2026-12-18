@@ -35,8 +35,8 @@ var shake_timer := 0.0
 var hitstop_until_msec := 0
 
 func fx(at: Vector2, kind: String) -> void:
-	# 偏折/彈跳特效（kind 4=迴風漩渦、5=彈跳風痕，不顯示分數）
-	effects.append({"pos": at, "kind": 4 if kind == "fold" else 5,
+	# 變大特效（kind 4=巨箭漩渦，不顯示分數）
+	effects.append({"pos": at, "kind": 4,
 		"color": Color("#35c4e8"), "points": 0, "age": 0.0})
 
 func pop(at: Vector2, kind: int, points: int) -> void:
@@ -100,13 +100,18 @@ func _draw() -> void:
 			false, Color(1, 1, 1, 0.35 * flicker))
 	for shot in run.shots:
 		var tip: Vector2 = shot.position
-		var size := Vector2(76, 25)
+		# 巨箭變大：視覺尺寸隨變大次數放大，判定寬度同步增加
+		var scale := 1.0 + 0.55 * shot.grow_level
+		var size := Vector2(76, 25) * scale
 		var dir: Vector2 = shot.velocity.normalized()
-		draw_line(tip - dir * 76.0, tip - dir * 120.0,
-			Color(0.4, 0.9, 1, 0.5) if shot.shadow else Color(0.7, 0.9, 1, 0.35), 2.0, true)
+		draw_line(tip - dir * size.x, tip - dir * (size.x + 44.0),
+			Color(0.35, 0.85, 1, 0.65) if shot.grow_level > 0 else Color(0.7, 0.9, 1, 0.35),
+			2.0 + 2.5 * shot.grow_level, true)
+		if shot.grow_level > 0:
+			draw_circle(tip - dir * size.x * 0.5, 16.0 * scale, Color(0.3, 0.85, 1, 0.18))
 		draw_set_transform(tip, shot.velocity.angle(), Vector2.ONE)
 		draw_texture_rect(TEX_ARROW, Rect2(-Vector2(size.x, size.y * 0.5), size), false,
-			Color(0.55, 0.95, 1.0, 0.55) if shot.shadow else Color.WHITE)
+			Color(0.75, 0.97, 1.0) if shot.grow_level > 0 else Color.WHITE)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if gust_timer > 0.0:
 		var t := 1.0 - gust_timer / 0.7

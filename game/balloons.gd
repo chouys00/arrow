@@ -14,12 +14,14 @@ var next_id := 0
 var refill: Dictionary[int, Vector2] = {}
 var spawned_by_kind := [0, 0, 0, 0, 0]
 var speed_factor := 1.0
+var lane_limit := 16
 var rng: RandomNumberGenerator
 
 func begin(total: int, limit: int, weights: Array, random: RandomNumberGenerator, speed_scale := 1.0) -> void:
 	active.clear()
 	spawned_by_kind = [0, 0, 0, 0, 0]
 	speed_factor = speed_scale
+	lane_limit = limit
 	remaining = total
 	base_weights = PackedFloat32Array(weights)
 	refill.clear()
@@ -42,7 +44,7 @@ func begin(total: int, limit: int, weights: Array, random: RandomNumberGenerator
 			balloon.pos.y -= 4.0
 
 func _new_balloon(slot: int, x: float) -> Dictionary:
-	var kind := rng.rand_weighted(effective_weights())
+	var kind := rng.rand_weighted(effective_weights(slot))
 	spawned_by_kind[kind] += 1
 	remaining -= 1
 	var radius := 29.0 if kind == 2 else 26.0
@@ -61,10 +63,13 @@ func _drift_x(balloon: Dictionary, age: float) -> float:
 	return float(balloon.lane_x) + float(balloon.amplitude) * sin(
 		float(balloon.phase) + TAU * age / float(balloon.period))
 
-func effective_weights() -> PackedFloat32Array:
+func effective_weights(slot := -1) -> PackedFloat32Array:
 	var result := base_weights.duplicate()
 	for balloon in active:
 		result[balloon.kind] *= Rules.BALLOON_REPEAT_FACTOR
+	# 巨箭球生成加權：前 12 道正常，最後 4 道（最靠右）大幅降低，避免後段射中變大浪費
+	if slot >= 0 and result.size() > 4 and slot >= lane_limit - 4:
+		result[4] *= 0.2
 	return result
 
 func tick(delta: float) -> void:
@@ -116,7 +121,7 @@ func gust() -> void:
 	for balloon in active:
 		if not balloon.has("lane_x"):
 			continue
-		var kind := rng.rand_weighted(effective_weights())
+		var kind := rng.rand_weighted(effective_weights(balloon.slot))
 		balloon.kind = kind
 		balloon.radius = 29.0 if kind == 2 else 26.0
 		balloon.speed = rng.randf_range(Rules.BALLOON_SPEEDS[kind][0], Rules.BALLOON_SPEEDS[kind][1]) * speed_factor

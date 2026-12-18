@@ -7,7 +7,7 @@ const Shot = preload("res://game/shot.gd")
 
 signal changed
 signal popped(position: Vector2, kind: int, points: int)
-signal fx(position: Vector2, kind: String) # fold / bounce 等視覺音效事件
+signal fx(position: Vector2, kind: String) # grow 等視覺音效事件
 
 enum Phase { READY, SHOOTING, REWARD, RUNE_REWARD, RUNE_SLOT, WON, LOST }
 var phase := Phase.READY
@@ -47,7 +47,6 @@ var residual_pending := false
 var last_fire_time := -100.0
 var nuclear_count := 0
 var carry_pending := 0
-var wind_time_bonus := 0.0 # 順風：風勢結算時間 -1 秒（每關一次）
 
 func has(id: String) -> bool:
 	return owned.has(id)
@@ -100,7 +99,6 @@ func _begin_level() -> void:
 	residual_pending = false
 	last_fire_time = -100.0
 	nuclear_count = 0
-	wind_time_bonus = 0.0
 	gust_charges = mini(gust_cap(), gust_charges + Rules.GUST_PER_LEVEL)
 	field.begin(Rules.TOTALS[level] + (4 if has("quiver_up") else 0), Rules.CAPS[level], spawn_weights(), rng,
 		0.9 if has("slow_field") else 1.0)
@@ -111,8 +109,8 @@ func spawn_weights() -> Array[float]:
 	var result := weights.duplicate()
 	if has("unstable"):
 		result[2] *= 2.0
-	if has("gale"):
-		result[4] *= 2.0
+	if has("heavy_giant"):
+		result[4] *= 1.5
 	return result
 
 func move(axis: float, delta: float) -> void:
@@ -129,7 +127,7 @@ func live_score() -> int:
 
 func current_wind_gain() -> float:
 	var t := goal_time if goal_time >= 0.0 else level_time
-	var gain := Rules.wind_gain(maxf(t - wind_time_bonus, 0.0))
+	var gain := Rules.wind_gain(t)
 	return gain * 1.2 if has("wind_charm") else gain
 
 func gust() -> bool:
@@ -152,6 +150,12 @@ func fire() -> bool:
 	if has("steady_hand"):
 		shot.margin += 6.0
 	shot.hunter = has("hunter_rhythm") and level_time - last_fire_time <= 2.0
+	if has("heavy_giant"):
+		shot.velocity *= 0.9
+	if has("sky_giant") and quiver.count(-1) == 0:
+		_grow(shot)
+		_grow(shot)
+		_grow(shot)
 	if residual_pending:
 		shot.residual_left = 2
 		residual_pending = false
@@ -216,13 +220,6 @@ func _tick_fire_zones(delta: float) -> void:
 			fire_zones.remove_at(index)
 
 func _advance_shot(shot: Shot, delta: float) -> bool:
-	# 彈跳：碰上下邊界反彈一次
-	if has("bounce") and not shot.bounced and not shot.shadow:
-		if (shot.position.y <= Rules.FIELD.position.y + 6.0 and shot.velocity.y < 0.0) \
-				or (shot.position.y >= Rules.FIELD.end.y - 6.0 and shot.velocity.y > 0.0):
-			shot.velocity.y = -shot.velocity.y * 0.2
-			shot.bounced = true
-			fx.emit(shot.position, "bounce")
 	var end := shot.position + shot.velocity * delta
 	var exit_x := Rules.FIELD.end.x + Rules.ARROW_LENGTH
 	for contact in shot.intersections(end, field.active):
@@ -231,13 +228,13 @@ func _advance_shot(shot: Shot, delta: float) -> bool:
 		var balloon := field.take(contact.id)
 		if balloon.is_empty():
 			continue
-		_resolve_pop(shot, balloon, 0, "shadow" if shot.shadow else "arrow")
+		_resolve_pop(shot, balloon, 0, "arrow")
 	shot.position = end
 	return end.x >= exit_x or end.y < Rules.FIELD.position.y - 90.0 \
 		or end.y > Rules.FIELD.end.y + 90.0
 
 ## 破球結算。source: arrow 直接命中 / explosion 爆炸 / jump 跳爆引爆 /
-## markchain 標記連鎖 / fire 火區 / shadow 影箭（後兩者固定 0.5 分、不觸發特殊效果）
+## markchain 標記連鎖 / fire 火區 / shock 變大震盪（後兩者固定分、不觸發特殊效果）
 func _resolve_pop(shot: Shot, first: Dictionary, depth: int, source: String) -> void:
 	var pending: Array[Dictionary] = [{"balloon": first, "depth": depth, "source": source}]
 	while not pending.is_empty():
@@ -248,7 +245,7 @@ func _resolve_pop(shot: Shot, first: Dictionary, depth: int, source: String) -> 
 		shot.max_chain_depth = maxi(shot.max_chain_depth, item_depth)
 		var points := _score_pop(shot, balloon, item_source)
 		popped.emit(balloon.pos, balloon.kind, points)
-		if item_source in ["fire", "shadow"]:
+		if item_source in ["fire", "shock"]:
 			continue
 		if balloon.kind == 2:
 			_explode(shot, balloon, item_depth, pending)
@@ -263,7 +260,7 @@ func _resolve_pop(shot: Shot, first: Dictionary, depth: int, source: String) -> 
 							"source": "markchain"})
 					break
 		if balloon.kind == 4 and item_source == "arrow":
-			_fold(shot)
+			_grow(shot)
 
 func _explode(shot: Shot, balloon: Dictionary, depth: int,
 		pending: Array[Dictionary]) -> void:
@@ -307,36 +304,30 @@ func _explode(shot: Shot, balloon: Dictionary, depth: int,
 	if has("fire_zone"):
 		fire_zones.append({"pos": balloon.pos, "ttl": 3.0, "shot": shot})
 
-func _fold(shot: Shot) -> void:
-	var cap := 999 if has("infinite_wind") else Rules.FOLD_CAP
-	if shot.folds >= cap:
+## 巨箭：射破巨箭球，當下這一箭立刻變大（判定寬度增加），只影響這一箭。
+func _grow(shot: Shot) -> void:
+	var cap := 999 if has("sky_giant") else Rules.GROW_CAP + (1 if has("chain_grow") else 0)
+	if shot.grow_level >= cap:
 		return
-	shot.folds += 1
-	var direction := -1.0 # 向上偏折
-	if has("gale") and rng.randf() < 0.5:
-		direction = 1.0
-	shot.velocity.y += direction * Rules.FOLD_VY
-	if has("fold_reward"):
-		shot.fold_reward_pending = true
-	if has("infinite_wind"):
-		shot.bonus += 9
-	if has("tailwind"):
-		shot.bonus += 4
-	if has("tailwind") and not shot.speed_boosted:
-		shot.velocity *= 1.2
-		shot.speed_boosted = true
-		wind_time_bonus = 1.0
-	if has("shadow_arrow"):
-		var shadow := Shot.new(-1, shot.position \
-			+ shot.velocity.normalized().orthogonal() * 44.0)
-		shadow.velocity = shot.velocity
-		shadow.shadow = true
-		shots.append(shadow)
-	fx.emit(shot.position, "fold")
+	shot.grow_level += 1
+	var margin := Rules.GROW_MARGIN
+	if has("giant_blade"):
+		margin *= 1.25
+	if has("heavy_giant"):
+		margin += 8.0
+	shot.margin += margin
+	if has("chain_grow") and shot.grow_level >= 2:
+		shot.bonus += 3
+	if has("grow_shock"):
+		for id in field.nearby(shot.position, 110.0):
+			var victim := field.take(id)
+			if not victim.is_empty():
+				_resolve_pop(shot, victim, 0, "shock")
+	fx.emit(shot.position, "grow")
 
 func _score_pop(shot: Shot, balloon: Dictionary, source: String) -> int:
-	if source in ["fire", "shadow"]:
-		var flat := 8 if source == "shadow" else 7
+	if source in ["fire", "shock"]:
+		var flat := 7
 		shot.base += flat
 		return flat
 	var kind: int = balloon.kind
@@ -345,8 +336,6 @@ func _score_pop(shot: Shot, balloon: Dictionary, source: String) -> int:
 		points = 8
 	if source == "markchain":
 		points = 8
-	if kind == 4 and has("gale"):
-		points += 8
 	if kind == 3 and has("focused_hunter"):
 		points *= 2
 	elif kind == 0 and has("focused_hunter"):
@@ -367,10 +356,9 @@ func _score_pop(shot: Shot, balloon: Dictionary, source: String) -> int:
 		shot.mark_count += 1
 	if kind == 3:
 		shot.marked = true
-	if shot.fold_reward_pending and source == "arrow":
-		shot.bonus += 10
-		total += 10
-		shot.fold_reward_pending = false
+	if has("giant_reward") and shot.grow_level > 0 and source == "arrow" and kind != 4:
+		shot.bonus += 1
+		total += 1
 	var gold_points := Rules.GOLD_BONUS if kind == 1 and shot.equipped_rune == 0 else 0
 	shot.rune += gold_points
 	total += gold_points
@@ -380,7 +368,7 @@ func _score_pop(shot: Shot, balloon: Dictionary, source: String) -> int:
 
 func _settle_shot(shot: Shot) -> void:
 	shot.settle()
-	if not shot.shadow:
+	if true:
 		if has("density_reward") and shot.hits >= 6:
 			shot.bonus += shot.hits * 2
 		if has("chain_reward") and shot.max_chain_depth >= 2:

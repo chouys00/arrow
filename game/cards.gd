@@ -2,7 +2,7 @@ extends RefCounted
 ## 混合卡池：氣球卡（可重複、上限 5 次、遞減）＋能力卡（綁流派、前提鎖、每張一次）
 ## ＋中立卡 8 張。設計見 docs/CARD_POOL_DESIGN.md；target 為設計強度係數。
 
-const ARCH_NAMES := ["爆破", "標記", "迴風"]
+const ARCH_NAMES := ["爆破", "標記", "巨箭"]
 const ARCH_KINDS := [2, 3, 4] # 流派對應氣球種類
 const ARCH_COLORS := [Color("#fa886f"), Color("#cbb0eb"), Color("#35c4e8")]
 const NEUTRAL_COLOR := Color("#f5c56c")
@@ -20,8 +20,8 @@ const CARDS := [
 		"desc": "爆裂球出現率提高；每顆 0.8 分，射破時炸開半徑 118px 內的氣球"},
 	{"id": "balloon_mark", "name": "標記球", "arch": 1, "rarity": "balloon", "target": 1.18,
 		"desc": "標記球出現率提高；每顆 1.5 分，同一箭後續破球多 0.5 分"},
-	{"id": "balloon_wind", "name": "迴風球", "arch": 2, "rarity": "balloon", "target": 1.18,
-		"desc": "迴風球出現率提高；每顆 1.6 分，射破時箭向上偏折一格高度"},
+	{"id": "balloon_wind", "name": "巨箭球", "arch": 2, "rarity": "balloon", "target": 1.18,
+		"desc": "巨箭球出現率提高；每顆 1 分，射破時這一箭立刻變大（判定變寬）"},
 	# --- 爆破流 ---
 	{"id": "jump_blast", "name": "跳爆", "arch": 0, "rarity": "normal", "target": 1.08,
 		"desc": "爆炸範圍縮小（118→95px），爆炸時隨機再引爆場上 2 顆球"},
@@ -48,19 +48,19 @@ const CARDS := [
 		"desc": "標記後續加成改為每顆 ×1.32 疊乘（取代 +0.5）"},
 	{"id": "focused_hunter", "name": "專注獵手", "arch": 1, "rarity": "cost", "target": 1.09,
 		"desc": "標記球分數 ×2，但普通球少 0.2 分（最低 0.5）"},
-	# --- 迴風流 ---
-	{"id": "shadow_arrow", "name": "影箭", "arch": 2, "rarity": "normal", "target": 1.08,
-		"desc": "偏折時分裂一支平行影箭，影箭破球給 0.8 分"},
-	{"id": "bounce", "name": "彈跳", "arch": 2, "rarity": "normal", "target": 1.07,
-		"desc": "箭碰到上下邊界反彈一次（V 形路徑）"},
-	{"id": "fold_reward", "name": "折點獎勵", "arch": 2, "rarity": "synergy", "target": 1.03,
-		"desc": "每次偏折後射破的第一顆球多 1 分"},
-	{"id": "tailwind", "name": "順風", "arch": 2, "rarity": "synergy", "target": 1.04,
-		"desc": "每次偏折多 0.4 分、箭速 +20%，風勢結算時間少 1 秒"},
-	{"id": "infinite_wind", "name": "無限迴風", "arch": 2, "rarity": "rare", "target": 1.16,
-		"desc": "偏折次數不限（原本每箭限 2 次），每次偏折多 0.9 分"},
-	{"id": "gale", "name": "狂風", "arch": 2, "rarity": "cost", "target": 1.10,
-		"desc": "迴風球出現率 ×2 且每顆多 0.8 分，但偏折方向隨機上下"},
+	# --- 巨箭流（引擎：判定寬度成長，變大只影響當下這一箭） ---
+	{"id": "giant_blade", "name": "巨刃", "arch": 2, "rarity": "normal", "target": 1.08,
+		"desc": "箭變大時判定寬度額外 +25%"},
+	{"id": "grow_shock", "name": "變大震盪", "arch": 2, "rarity": "normal", "target": 1.07,
+		"desc": "箭變大瞬間震破周圍 110px 內的球（每顆 0.7 分）"},
+	{"id": "giant_reward", "name": "巨箭獎勵", "arch": 2, "rarity": "synergy", "target": 1.04,
+		"desc": "變大後的箭每破一顆球多 0.1 分"},
+	{"id": "chain_grow", "name": "連環變大", "arch": 2, "rarity": "synergy", "target": 1.04,
+		"desc": "每箭變大上限 +1 次，第二次起每次變大多 0.3 分"},
+	{"id": "sky_giant", "name": "天穹巨箭", "arch": 2, "rarity": "rare", "target": 1.17,
+		"desc": "每關第一支箭一射出就變大 3 次，變大次數不限"},
+	{"id": "heavy_giant", "name": "沉重巨箭", "arch": 2, "rarity": "cost", "target": 1.10,
+		"desc": "巨箭球出現率 ×1.5、變大判定 +8px，但箭速 -10%"},
 	# --- 中立卡 ---
 	{"id": "quiver_up", "name": "箭袋擴充", "arch": -1, "rarity": "neutral", "target": 1.06,
 		"desc": "每關箭數 +1（5→6），氣球總數 +4"},

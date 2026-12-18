@@ -26,6 +26,8 @@ func _initialize() -> void:
 		"coeff":
 			_coeff(opts.get("card", ""), opts.get("context", "blast"), seeds,
 				int(opts.get("level", "5")), opts)
+		"firstpick":
+			_firstpick(seeds, int(opts.get("level", "5")))
 		"campaign":
 			_campaign(opts.get("strategy", "blast"), opts.get("policy", "normal"), seeds)
 	quit(0)
@@ -124,6 +126,20 @@ func _wait_and_fire(run: Run, aim: float, wait: float) -> void:
 		run.score = 0
 		run.fire_cooldown = 0.0
 		run.fire()
+
+func _firstpick(seeds: int, level: int) -> void:
+	aim_error = 12.0
+	max_wait = 3.5
+	overlap = false
+	var base_total := 0
+	var pick_total := 0
+	for seed_number in range(1, seeds + 1):
+		base_total += _play_level(seed_number, level, [0, 0, 0], [], [6.0, 0.0, 0.0, 0.0, 0.0])
+		pick_total += _play_level(seed_number, level, [0, 0, 1], [], [6.0, 0.0, 0.0, 0.0, 1.0])
+	print(JSON.stringify({"mode": "firstpick", "seeds": seeds, "level": level + 1,
+		"base_avg": snappedf(float(base_total) / seeds / 10.0, 0.01),
+		"pick_avg": snappedf(float(pick_total) / seeds / 10.0, 0.01),
+		"ratio": snappedf(float(pick_total) / maxf(base_total, 1), 0.001)}))
 
 func _campaign(strategy: String, policy: String, seeds: int) -> void:
 	match policy:
@@ -273,25 +289,19 @@ func plan_shot(run: Run) -> Dictionary:
 	return best
 
 func line_value(run: Run, preds: Array[Dictionary], aim: float) -> float:
-	# 軌跡感知估值：迴風偏折後箭路斜率改變，後續命中以折線判定
+	# 軌跡感知估值：巨箭變大後判定寬度增加，後續命中以加寬判定估算
 	var sorted := preds.duplicate()
 	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.x < b.x)
 	var counted: Array[Dictionary] = []
 	var value := 0.0
 	var marked := false
 	var blast_radius := 95.0 if run.has("jump_blast") else Rules.BALLOON_BLAST
-	var vy := 0.0
-	var folds := 0
+	var grows := 0
+	var margin := 6.0 if run.has("steady_hand") else 0.0
 	var y_cur := aim
-	var prev_x := Rules.ARCHER_X + Rules.ARROW_LENGTH
 	var explosion_queue: Array[Dictionary] = []
 	for p in sorted:
-		y_cur += vy / Rules.SPEED * (float(p.x) - prev_x)
-		prev_x = float(p.x)
-		if run.has("bounce") and (y_cur < 140.0 or y_cur > 590.0):
-			vy = absf(vy) if y_cur < 140.0 else -absf(vy)
-			y_cur = clampf(y_cur, 140.0, 590.0)
-		if absf(float(p.y) - y_cur) > float(p.radius) + 4.0:
+		if absf(float(p.y) - y_cur) > float(p.radius) + 4.0 + margin:
 			continue
 		if counted.has(p):
 			continue
@@ -302,14 +312,19 @@ func line_value(run: Run, preds: Array[Dictionary], aim: float) -> float:
 		if int(p.kind) == 3:
 			marked = true
 		if int(p.kind) == 4:
-			var cap := 999 if run.has("infinite_wind") else Rules.FOLD_CAP
-			if folds < cap:
-				folds += 1
-				vy -= Rules.FOLD_VY
-				if run.has("shadow_arrow"):
-					value += 6.0
-				if run.has("fold_reward"):
-					value += 10.0
+			var cap := 999 if run.has("sky_giant") else Rules.GROW_CAP + (1 if run.has("chain_grow") else 0)
+			if grows < cap:
+				grows += 1
+				var m := Rules.GROW_MARGIN * (1.25 if run.has("giant_blade") else 1.0)
+				if run.has("heavy_giant"):
+					m += 8.0
+				margin += m
+				if run.has("grow_shock"):
+					value += 7.0
+				if run.has("chain_grow") and grows >= 2:
+					value += 3.0
+		elif grows > 0 and run.has("giant_reward"):
+			value += 1.0
 		if int(p.kind) == 2:
 			explosion_queue.append(p)
 	while not explosion_queue.is_empty():

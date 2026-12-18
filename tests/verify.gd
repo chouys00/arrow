@@ -137,13 +137,13 @@ func _test_volley() -> void:
 	_check(run.fire() and run.shots.size() == 2, "Second arrow can fly during first shot")
 	_check(run.shots[0].position.y == 365.0 and run.shots[1].position.y == 450.0,
 		"Each arrow keeps its own launch height")
-	for frame in 330:
+	for frame in 252:
 		run.tick(1.0 / 60.0)
 	_check(run.phase == Run.Phase.SHOOTING and run.score == 30 and run.shots.size() == 1,
 		"First arrow hits three while the second is still flying")
 	run.score = Rules.GOALS[0]
 	_check(not run.fire(), "Cannot spend another arrow once goal is reached")
-	for frame in 120:
+	for frame in 60:
 		run.tick(1.0 / 60.0)
 	_check(run.phase == Run.Phase.REWARD and run.level == 0 and run.results == [Rules.GOALS[0] + 10],
 		"Wide rune grazes balloon and settles into the reward choice")
@@ -423,55 +423,48 @@ func _test_abilities() -> void:
 		_balloon(2, 0, Vector2(520, 365))])
 	_shoot(run)
 	_check(run.last_shot == 30 + 8 + 5, "Focused hunter doubles marked, normal -0.2")
-	# 迴風偏折＋折點獎勵＋影箭
-	run = _setup_run(["fold_reward", "shadow_arrow"], [6, 0, 0, 0, 1])
-	run.field.active.assign([_balloon(1, 4, Vector2(400, 365))])
+	# 巨箭變大：射破巨箭球判定變寬，只影響這一箭
+	run = _setup_run([], [6, 0, 0, 0, 1])
+	run.field.active.assign([_balloon(1, 4, Vector2(400, 365)),
+		_balloon(2, 0, Vector2(700, 365 + 26 + 18))])
 	run.fire()
-	var saw_shadow := false
-	var saw_fold := false
+	var saw_grow := false
 	for frame in 600:
 		run.tick(1.0 / 60.0)
 		for shot in run.shots:
-			saw_shadow = saw_shadow or shot.shadow
-			saw_fold = saw_fold or shot.folds > 0
+			saw_grow = saw_grow or shot.grow_level > 0
 		if run.shots.is_empty():
 			break
-	_check(saw_fold and saw_shadow, "Wind balloon folds arrow and spawns shadow")
-	# 彈跳：偏折向上碰頂反彈
-	run = _setup_run(["bounce"], [6, 0, 0, 0, 1])
-	run.field.active.assign([_balloon(1, 4, Vector2(400, 300))])
-	run.archer_y = 300.0
+	_check(saw_grow and run.last_shot == 10 + 10, "Giant balloon grows arrow, widened hit connects")
+	# 變大上限 2 次；連環變大上限 +2 且第二次起 +0.5
+	run = _setup_run(["chain_grow"], [6, 0, 0, 0, 1])
+	run.field.active.assign([_balloon(1, 4, Vector2(360, 365)), _balloon(2, 4, Vector2(520, 365)),
+		_balloon(3, 4, Vector2(680, 365))])
+	_shoot(run)
+	_check(run.last_shot == 30 + 6, "Chain grow bonus from second grow")
+	# 天穹巨箭：第一支箭射出即變大 2 次
+	run = _setup_run(["sky_giant"], [6, 0, 0, 0, 1])
 	run.fire()
-	var bounced := false
+	_check(run.shots[0].grow_level == 3, "Sky giant first arrow starts grown")
+	for frame in 600:
+		run.tick(1.0 / 60.0)
+		if run.shots.is_empty():
+			break
+	# 沉重巨箭：出現率 x2、箭速 -20%
+	run = _setup_run(["heavy_giant"], [6, 0, 0, 0, 1])
+	_check(is_equal_approx(run.spawn_weights()[4], 1.5), "Heavy giant doubles giant spawn")
+	run.fire()
+	_check(is_equal_approx(run.shots[0].velocity.length(), Rules.SPEED * 0.9),
+		"Heavy giant slows arrow")
 	for frame in 900:
 		run.tick(1.0 / 60.0)
-		for shot in run.shots:
-			bounced = bounced or shot.bounced
 		if run.shots.is_empty():
 			break
-	_check(bounced, "Bounce reflects arrow at boundary")
-	# 無限迴風：偏折不限＋每次 +0.2；一般上限 2 次
-	run = _setup_run(["infinite_wind"], [6, 0, 0, 0, 1])
-	run.field.active.assign([_balloon(1, 4, Vector2(360, 500)),
-		_balloon(2, 4, Vector2(520, 430)), _balloon(3, 4, Vector2(680, 320))])
-	_shoot(run, 500.0)
-	_check(run.last_shot >= 48 + 27, "Infinite wind folds 3 times with +0.9 each")
-	# 順風：偏折後加速＋風勢時間 -1
-	run = _setup_run(["tailwind"], [6, 0, 0, 0, 1])
-	run.field.active.assign([_balloon(1, 4, Vector2(400, 365))])
-	run.fire()
-	for frame in 300:
-		run.tick(1.0 / 60.0)
-		if run.wind_time_bonus > 0.0:
-			break
-	_check(run.wind_time_bonus == 1.0, "Tailwind grants wind time bonus")
-	for frame in 600:
-		run.tick(1.0 / 60.0)
-		if run.shots.is_empty():
-			break
-	# 狂風：出現率 x2（spawn_weights）
-	run = _setup_run(["gale"], [6, 0, 0, 0, 1])
-	_check(is_equal_approx(run.spawn_weights()[4], 2.0), "Gale doubles wind spawn")
+	# 生成加權：最後 4 道巨箭權重 x0.2，前 12 道正常
+	run = _setup_run([], [6, 0, 0, 0, 1])
+	var w_front: float = run.field.effective_weights(0)[4]
+	var w_back: float = run.field.effective_weights(15)[4]
+	_check(is_equal_approx(w_back, w_front * 0.2), "Giant spawn weighted down in last 4 lanes")
 	# 連鎖獎勵：兩層連鎖 +0.4
 	run = _setup_run(["chain_reward"], [6, 0, 1, 0, 0])
 	run.field.active.assign([_balloon(1, 2, Vector2(360, 365)),

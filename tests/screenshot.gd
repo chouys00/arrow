@@ -39,7 +39,7 @@ func _run() -> void:
 	game.run.score = 265
 	game.run.results.assign([120, 160, 210, 220, 240, 260])
 	game.run.phase = game.run.Phase.REWARD
-	game.run.offers.assign(["nuclear", "shadow_arrow", "focused_hunter"])
+	game.run.offers.assign(["nuclear", "giant_blade", "focused_hunter"])
 	game.run.offer_is_wind = false
 	game.run.rerolls_left = 1
 	game.hud.refresh()
@@ -56,23 +56,22 @@ func _run() -> void:
 	game.hud.refresh()
 	await create_timer(2.6).timeout
 	await _save("12-won.png")
-	# 13: 迴風偏折＋影箭
+	# 13: 巨箭變大
 	game.run.start(13)
 	game.run.level = 4
-	game.run.debug_set_build([0, 0, 3], ["shadow_arrow", "fold_reward", "bounce"],
+	game.run.debug_set_build([0, 0, 3], ["giant_blade", "chain_grow"],
 		[6.0, 0.0, 0.0, 0.0, 2.2])
 	game.hud.refresh()
 	await create_timer(3.0).timeout
-	# 找一顆迴風球瞄準
 	var target_y := 430.0
 	for balloon in game.run.field.active:
 		if balloon.kind == 4 and balloon.pos.y > 250 and balloon.pos.y < 560:
-			target_y = balloon.pos.y - balloon.speed * (balloon.pos.x - 187.0) / 180.0
+			target_y = balloon.pos.y - balloon.speed * (balloon.pos.x - 187.0) / 240.0
 			break
 	game.run.archer_y = clampf(target_y, 200.0, 560.0)
 	game.run.fire()
 	await create_timer(2.2).timeout
-	await _save("13-wind-fold.png")
+	await _save("13-giant-arrow.png")
 	# 14: 主畫面（開始）
 	game.run.phase = game.run.Phase.READY
 	game.hud.refresh()
@@ -102,4 +101,15 @@ func _run() -> void:
 	print("17 live=", game.run.live_score(), " settled=", game.run.score,
 		" header=", game.hud.header.text)
 	await _save("17-live-score.png")
+	# 18: 箭變大特寫（天穹巨箭第一支箭變大 2 次）
+	game.run.start(55)
+	game.run.level = 5
+	game.run.debug_set_build([0, 0, 3], ["sky_giant", "giant_blade"],
+		[6.0, 0.0, 0.0, 0.0, 2.2])
+	game.hud.refresh()
+	await create_timer(3.0).timeout
+	game.run.archer_y = 400.0
+	game.run.fire()
+	await create_timer(1.6).timeout
+	await _save("18-giant-arrow.png")
 	quit(0)
