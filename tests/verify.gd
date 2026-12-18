@@ -115,7 +115,8 @@ func _test_density() -> void:
 			_shoot(run, 485.0)
 			best = maxi(best, run.last_shot / 10)
 		best_hits.append(best)
-	_check(best_hits == [4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5], "Prefilled opening supports four to five direct hits")
+	# 預填高度涵蓋全場並列內錯開（消除開局空窗），第 2 關最高直擊 4 顆屬預期
+	_check(best_hits == [4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5], "Prefilled opening supports four to five direct hits")
 	print("Opening maximum direct hits by level: ", best_hits)
 
 func _test_volley() -> void:

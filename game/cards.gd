@@ -86,6 +86,8 @@ static func desc_of(card: Dictionary, caps: Array, owned: Dictionary) -> String:
 	var desc: String = card.desc
 	if not desc.contains("%d"):
 		return desc
+	# 文案中的一般 %（如箭速 -10%）需跳脫，避免被 % 格式化誤判
+	desc = desc.replace("%", "%%").replace("%%d", "%d")
 	var kind: int = ARCH_KINDS[card.arch]
 	var gain := 3 if card.id == "unstable" else 1
 	if owned.has(card.id):

@@ -4,7 +4,9 @@ const Rules = preload("res://game/rules.gd")
 
 const APPEAR_STAGGER := 0.5
 const APPEAR_DURATION := 0.35
-const REFILL_DELAY := 0.6
+const REFILL_DELAY := 0.3
+const ENTRY_BOOST_FACTOR := 2.6
+const ENTRY_BOOST_ZONE := 220.0
 const EXIT_TAIL := 16.0
 
 var active: Array[Dictionary] = []
@@ -27,17 +29,18 @@ func begin(limit: int, weights: Array, caps: Array, random: RandomNumberGenerato
 	refill.clear()
 	next_id = 0
 	rng = random
-	# 開局預填滿場：高度分層打散，避免同高一排；淡入+微浮升左到右錯開。
-	# 四列高度交錯分佈（不消耗 rng）：滿場但保留一箭掃一列的對齊機會
+	# 開局預填滿場：四列高度交錯、列內錯開（不消耗 rng），保留一箭掃一列的對齊機會；
+	# 高度涵蓋全場上下邊緣，模擬穩態串流，避免第一波同步上飄後與底部補球之間出現空窗。
 	var heights: Array[float] = []
 	for slot in limit:
 		var row := (slot * 7) % 4
-		heights.append(0.16 + row * 0.22 + fposmod(slot * 0.37, 0.06))
+		var jitter := fposmod(slot * 0.6180339887, 1.0) * 0.2 - 0.1
+		heights.append(clampf(0.125 + row * 0.25 + jitter, 0.02, 0.98))
 	for slot in limit:
 		var x := 320.0 + slot * 810.0 / maxf(limit - 1, 1)
 		var balloon := _new_balloon(slot, x)
-		var top := Rules.FIELD.position.y + float(balloon.radius) + 8.0
-		var bottom := Rules.FIELD.end.y - float(balloon.radius) - 8.0
+		var top := Rules.FIELD.position.y - 6.0
+		var bottom := Rules.FIELD.end.y + 6.0
 		balloon.pos.y = lerpf(top, bottom, heights[slot])
 		balloon.previous_pos = balloon.pos
 		balloon.appear = -APPEAR_STAGGER * slot / maxf(limit - 1, 1)
@@ -86,7 +89,14 @@ func tick(delta: float) -> void:
 			balloon.entry_delay = delay - delta
 			continue
 		var elapsed := delta - delay
-		balloon.pos.y -= balloon.speed * elapsed
+		# 補球進場加速：從底部快速升入場內再恢復正常速度，縮短破球後的密度空窗。
+		var speed_factor_now := 1.0
+		if balloon.get("entry_boost", false):
+			if balloon.pos.y > Rules.FIELD.end.y - ENTRY_BOOST_ZONE:
+				speed_factor_now = ENTRY_BOOST_FACTOR
+			else:
+				balloon.entry_boost = false
+		balloon.pos.y -= balloon.speed * speed_factor_now * elapsed
 		# Stationary targets used by the rule checks have no drift.
 		if not balloon.has("lane_x"):
 			continue
@@ -103,7 +113,12 @@ func tick(delta: float) -> void:
 		if pending.y > 0.0:
 			refill[slot] = pending
 			continue
-		active.append(_new_balloon(slot, pending.x))
+		var balloon := _new_balloon(slot, pending.x)
+		balloon.pos.y = Rules.FIELD.end.y + float(balloon.radius) * 0.4
+		balloon.previous_pos = balloon.pos
+		balloon.appear = 0.0
+		balloon.entry_boost = true
+		active.append(balloon)
 		refill.erase(slot)
 
 func take(id: int) -> Dictionary:

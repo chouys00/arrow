@@ -469,7 +469,7 @@ func _animate_button(button: Button) -> void:
 
 func _scale_to(control: Control, target: float, duration: float) -> void:
 	control.pivot_offset = control.size * 0.5
-	var old: Tween = control.get_meta("scale_tween", null)
+	var old: Tween = control.get_meta("scale_tween") if control.has_meta("scale_tween") else null
 	if old != null and old.is_valid():
 		old.kill()
 	var tween := create_tween()
@@ -860,12 +860,6 @@ func refresh() -> void:
 		else:
 			detail.text += "\n整輪得分 %s　｜　場次 %d" % [Rules.score_text(run.results.reduce(func(a: int, b: int) -> int: return a + b, 0)), run.seed_value]
 			start.text = "重新開局"
-	if choosing:
-		rewards[0].grab_focus()
-	elif equipping:
-		rune_slots[0].grab_focus()
-	else:
-		start.grab_focus()
 	if represent and choosing:
 		# 連續三選一（風勢額外獎勵）：結算不重播，卡片快速重新彈入
 		_pop_cards(0.05)
@@ -956,6 +950,8 @@ func _label(copy: String, font_size: int, color: Color) -> Label:
 func _button(copy: String) -> Button:
 	var button := Button.new()
 	button.text = copy
+	# 空白鍵是射擊鍵：按鈕不搶焦點，避免三選一/結算時空白鍵誤觸聚焦按鈕
+	button.focus_mode = Control.FOCUS_NONE
 	return button
 
 func _theme() -> Theme:
