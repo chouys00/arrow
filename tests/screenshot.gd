@@ -91,4 +91,15 @@ func _run() -> void:
 	game.hud.toggle_abilities(true)
 	await create_timer(0.6).timeout
 	await _save("16-abilities.png")
+	# 17: 射擊中即時分數（箭還在飛、已破分數已跳動，run.score 尚未入帳）
+	game.hud.toggle_abilities(false)
+	game.run.start(33)
+	game.hud.refresh()
+	await create_timer(3.0).timeout
+	game.run.archer_y = 380.0
+	game.run.fire()
+	await create_timer(2.4).timeout
+	print("17 live=", game.run.live_score(), " settled=", game.run.score,
+		" header=", game.hud.header.text)
+	await _save("17-live-score.png")
 	quit(0)

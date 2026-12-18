@@ -42,6 +42,7 @@ func _ready() -> void:
 	hud.slot_requested.connect(func(slot: int) -> void: _play("click"); run.select(slot))
 	hud.reward_requested.connect(func(option: int) -> void: _play("select"); run.choose(option))
 	hud.rune_slot_requested.connect(func(slot: int) -> void: _play("select"); run.equip_rune(slot))
+	hud.coin_arrived.connect(func() -> void: _play("click", 1.5))
 	hud.reroll_requested.connect(func() -> void:
 		if run.reroll():
 			_play("gust"))

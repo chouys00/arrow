@@ -43,6 +43,7 @@ signal slot_requested(slot: int)
 signal reward_requested(option: int)
 signal rune_slot_requested(slot: int)
 signal reroll_requested
+signal coin_arrived
 
 var run: Run
 var screen := Control.new()
@@ -646,9 +647,16 @@ func _present_results() -> void:
 		0.0, float(total), 1.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_show_banner("十二關通過！", 1.0)
 
+const MAX_COINS := 24 # 同時飛行代表物上限，超過合併（不再新增）
+var _score_pop := 0.0
+
 func launch_coin(viewport_position: Vector2) -> void:
+	if coins.size() >= MAX_COINS:
+		return
 	var origin := coin_layer.get_global_transform_with_canvas().affine_inverse() * viewport_position
-	coins.append({"origin": origin, "age": 0.0})
+	# 連鎖破球依序飛入：依目前排隊數錯開延遲（age 負值＝等待出發）
+	var delay := minf(coins.size() * 0.06, 0.6)
+	coins.append({"origin": origin, "age": -delay})
 	coin_layer.queue_redraw()
 
 func clear_hit_feedback() -> void:
@@ -678,6 +686,13 @@ func _process(delta: float) -> void:
 			_wind_full_announced = true
 			_wind_flash = 1.0
 			_show_banner("風勢滿格！額外三選一", 0.8)
+	# 分數到達跳動放大
+	if _score_pop > 0.0:
+		_score_pop = maxf(0.0, _score_pop - delta * 5.0)
+		header.pivot_offset = header.size * 0.5
+		header.scale = Vector2.ONE * (1.0 + 0.22 * sin(_score_pop * PI))
+	elif header.scale != Vector2.ONE:
+		header.scale = Vector2.ONE
 	if coins.is_empty() and score_flash <= 0.0:
 		return
 	score_flash = maxf(0.0, score_flash - delta)
@@ -686,6 +701,8 @@ func _process(delta: float) -> void:
 		if coins[index].age >= COIN_FLIGHT:
 			coins.remove_at(index)
 			score_flash = SCORE_FLASH
+			_score_pop = 1.0
+			coin_arrived.emit()
 	coin_layer.queue_redraw()
 
 func _draw_hit_feedback() -> void:
@@ -719,6 +736,8 @@ func _draw_hit_feedback() -> void:
 		coin_layer.draw_line(target + Vector2(-score_width * 0.5, 21.0),
 			target + Vector2(score_width * 0.5, 21.0), glow, 2.0, true)
 	for coin in coins:
+		if coin.age < 0.0:
+			continue # 錯開延遲中，尚未出發
 		var origin: Vector2 = coin.origin
 		var lift := origin + Vector2(0.0, -18.0)
 		var age: float = coin.age
@@ -730,9 +749,15 @@ func _draw_hit_feedback() -> void:
 			var bend := lift.lerp(target, 0.45) + Vector2(48.0, -42.0)
 			at = lift.lerp(bend, t).lerp(bend.lerp(target, t), t)
 			radius *= 1.0 - 0.85 * smoothstep(0.65, 1.0, travel)
-		var coin_tex := preload("res://assets/art/icon_coin.png")
-		coin_layer.draw_texture_rect(coin_tex,
-			Rect2(at - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false)
+		# 分數光點（抽象星芒，非金幣，避免誤導有貨幣系統）：光暈＋四角星＋亮核
+		coin_layer.draw_circle(at, radius * 1.9, Color(1.0, 0.85, 0.45, 0.22))
+		var star := PackedVector2Array()
+		for i in 8:
+			var ang := TAU * i / 8.0 + _anim_time * 3.0
+			var r := radius * 1.5 if i % 2 == 0 else radius * 0.45
+			star.append(at + Vector2.from_angle(ang) * r)
+		coin_layer.draw_colored_polygon(star, Color("#ffd98a"))
+		coin_layer.draw_circle(at, radius * 0.5, Color("#fff6dd"))
 
 func refresh() -> void:
 	var playing := run.phase == Run.Phase.SHOOTING
@@ -754,7 +779,12 @@ func refresh() -> void:
 		gust_button.text = "陣風 %d\nG" % (Rules.GUST_PER_LEVEL if ready else run.gust_charges)
 		gust_button.disabled = not playing or run.gust_charges <= 0
 	level_label.text = "第 %d / %d 關" % [run.level + 1, Rules.GOALS.size()]
-	header.text = "%s / %s 分" % [Rules.score_text(run.score), Rules.score_text(Rules.GOALS[run.level])]
+	# 即時分數：已結算＋飛行中箭已破的分數，射破當下就跳動（結算分 run.score 要等箭飛出才入帳）
+	var live: int = run.live_score()
+	var reached: bool = live >= Rules.GOALS[run.level]
+	header.text = "%s / %s 分%s" % [Rules.score_text(live),
+		Rules.score_text(Rules.GOALS[run.level]), "　達標！" if reached and playing else ""]
+	header.add_theme_color_override("font_color", SUCCESS if reached else AMBER)
 	status.text = "氣球剩餘 %02d　·　箭矢 %d / %d　·　陣風 %d（G）　·　風勢 %d%%（本關 +%d%%）" % [
 		Rules.TOTALS[0] if ready else run.field.active.size() + run.field.remaining,
 		Rules.ARROWS if ready else run.quiver.size() - run.quiver.count(-1),
