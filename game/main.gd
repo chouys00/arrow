@@ -24,7 +24,6 @@ func _ready() -> void:
 	_bind_key(&"archer_up", KEY_UP)
 	_bind_key(&"archer_down", KEY_S)
 	_bind_key(&"archer_down", KEY_DOWN)
-	_bind_key(&"gust", KEY_G)
 	for slot in Rules.ARROWS + 1:
 		_bind_key(StringName("slot_%d" % slot), KEY_1 + slot)
 	InputMap.add_action(&"shoot")
@@ -36,16 +35,13 @@ func _ready() -> void:
 	hud.run = run
 	add_child(hud)
 	hud.start_requested.connect(_start)
-	hud.gust_requested.connect(func() -> void:
-		if run.gust():
-			_play("gust"))
 	hud.slot_requested.connect(func(slot: int) -> void: _play("click"); run.select(slot))
 	hud.reward_requested.connect(func(option: int) -> void: _play("select"); run.choose(option))
 	hud.rune_slot_requested.connect(func(slot: int) -> void: _play("select"); run.equip_rune(slot))
 	hud.coin_arrived.connect(func() -> void: _play("click", 1.5))
 	hud.reroll_requested.connect(func() -> void:
 		if run.reroll():
-			_play("gust"))
+			_play("wind"))
 	_prepare_sfx()
 	run.changed.connect(hud.refresh)
 	_prepare_pop_audio()
@@ -109,7 +105,7 @@ func _start() -> void:
 	run.start(randi())
 
 func _prepare_sfx() -> void:
-	for name in ["draw", "shoot", "pop", "pop_gold", "explosion", "mark", "gust", "wind",
+	for name in ["draw", "shoot", "pop", "pop_gold", "explosion", "mark", "wind",
 			"clear", "fail", "select", "click"]:
 		var player := AudioStreamPlayer.new()
 		player.stream = load("res://assets/audio/%s.ogg" % name)
@@ -194,8 +190,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		var click: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
 		if Rules.FIELD.has_point(click) and run.fire():
 			_play("shoot")
-	if event.is_action_pressed(&"gust") and run.gust():
-		_play("gust")
 	for slot in Rules.ARROWS + 1:
 		if event.is_action_pressed(StringName("slot_%d" % slot)):
 			run.select(slot)

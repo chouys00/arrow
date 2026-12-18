@@ -130,4 +130,16 @@ func _run() -> void:
 	game.hud.refresh()
 	await create_timer(2.6).timeout
 	await _save("19-int-score-settle.png")
+	# 20: 場面改版 HUD（無氣球剩餘/陣風，球循環＋特殊球上限）
+	game.run.start(42)
+	game.run.level = 5
+	game.run.debug_set_build([2, 1, 1], ["jump_blast", "field_bloom"],
+		[6.0, 0.0, 1.7, 1.0, 1.0])
+	game.hud.refresh()
+	await create_timer(3.2).timeout
+	game.run.archer_y = 430.0
+	game.run.fire()
+	await create_timer(0.9).timeout
+	print("20 status=", game.hud.status.text, " caps=", game.run.kind_caps())
+	await _save("20-field-cycle-hud.png")
 	quit(0)

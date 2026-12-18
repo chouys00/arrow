@@ -8,7 +8,7 @@ const REFILL_DELAY := 0.6
 const EXIT_TAIL := 16.0
 
 var active: Array[Dictionary] = []
-var remaining := 0
+var kind_caps: Array[int] = [99, 2, 2, 2, 2]
 var base_weights := PackedFloat32Array()
 var next_id := 0
 var refill: Dictionary[int, Vector2] = {}
@@ -17,18 +17,18 @@ var speed_factor := 1.0
 var lane_limit := 16
 var rng: RandomNumberGenerator
 
-func begin(total: int, limit: int, weights: Array, random: RandomNumberGenerator, speed_scale := 1.0) -> void:
+func begin(limit: int, weights: Array, caps: Array, random: RandomNumberGenerator, speed_scale := 1.0) -> void:
 	active.clear()
 	spawned_by_kind = [0, 0, 0, 0, 0]
 	speed_factor = speed_scale
 	lane_limit = limit
-	remaining = total
+	kind_caps.assign(caps)
 	base_weights = PackedFloat32Array(weights)
 	refill.clear()
 	next_id = 0
 	rng = random
 	var first := INF
-	for slot in mini(limit, total):
+	for slot in limit:
 		var x := 320.0 + slot * 810.0 / maxf(limit - 1, 1)
 		var balloon := _new_balloon(slot, x)
 		var crossing_age := (_entry_y(balloon) - OPENING_HEIGHT) / float(balloon.speed)
@@ -46,7 +46,6 @@ func begin(total: int, limit: int, weights: Array, random: RandomNumberGenerator
 func _new_balloon(slot: int, x: float) -> Dictionary:
 	var kind := rng.rand_weighted(effective_weights(slot))
 	spawned_by_kind[kind] += 1
-	remaining -= 1
 	var radius := 29.0 if kind == 2 else 26.0
 	var balloon := {"id": next_id, "kind": kind, "slot": slot, "lane_x": x,
 		"radius": radius, "speed": rng.randf_range(Rules.BALLOON_SPEEDS[kind][0], Rules.BALLOON_SPEEDS[kind][1]) * speed_factor,
@@ -65,15 +64,20 @@ func _drift_x(balloon: Dictionary, age: float) -> float:
 
 func effective_weights(slot := -1) -> PackedFloat32Array:
 	var result := base_weights.duplicate()
+	var counts := [0, 0, 0, 0, 0]
 	for balloon in active:
 		result[balloon.kind] *= Rules.BALLOON_REPEAT_FACTOR
+		counts[balloon.kind] += 1
+	# 特殊球場上上限：達上限的種類抽選權重歸零
+	for kind in result.size():
+		if counts[kind] >= kind_caps[kind]:
+			result[kind] = 0.0
 	# 巨箭球生成加權：前 12 道正常，最後 4 道（最靠右）大幅降低，避免後段射中變大浪費
 	if slot >= 0 and result.size() > 4 and slot >= lane_limit - 4:
 		result[4] *= 0.2
 	return result
 
 func tick(delta: float) -> void:
-	var escaped: Array[Dictionary] = []
 	for balloon in active:
 		balloon.previous_pos = balloon.pos
 		var delay: float = balloon.get("entry_delay", 0.0)
@@ -88,21 +92,17 @@ func tick(delta: float) -> void:
 		balloon.entry_delay = 0.0
 		balloon.age += elapsed
 		if balloon.pos.y + balloon.radius + EXIT_TAIL <= Rules.FIELD.position.y:
-			# 總球數當時鐘：飄出畫面即消失，消耗總數後由下方補新球。
-			escaped.append(balloon)
+			# 循環：飄出頂部後從同一道車道下方飄回，同一顆同球種（速度/擺動保留）。
+			balloon.pos.y += Rules.FIELD.size.y + 2.0 * float(balloon.radius) + EXIT_TAIL
+			balloon.previous_pos = balloon.pos
 		balloon.pos.x = _drift_x(balloon, balloon.age)
-	for balloon in escaped:
-		active.erase(balloon)
-		if balloon.has("lane_x") and remaining > 0:
-			refill[balloon.slot] = Vector2(balloon.lane_x + rng.randf_range(-30.0, 30.0), REFILL_DELAY)
 	for slot in refill.keys():
 		var pending: Vector2 = refill[slot]
 		pending.y -= delta
 		if pending.y > 0.0:
 			refill[slot] = pending
 			continue
-		if remaining > 0:
-			active.append(_new_balloon(slot, pending.x))
+		active.append(_new_balloon(slot, pending.x))
 		refill.erase(slot)
 
 func take(id: int) -> Dictionary:
@@ -110,24 +110,11 @@ func take(id: int) -> Dictionary:
 		if active[index].id != id:
 			continue
 		var balloon := active.pop_at(index) as Dictionary
-		if balloon.has("lane_x") and remaining > 0:
+		if balloon.has("lane_x"):
 			var slot: int = balloon.slot
 			refill[slot] = Vector2(balloon.lane_x + rng.randf_range(-30.0, 30.0), REFILL_DELAY)
 		return balloon
 	return {}
-
-func gust() -> void:
-	# 陣風：全場氣球種類、速度、車道重抽，位置保留。
-	for balloon in active:
-		if not balloon.has("lane_x"):
-			continue
-		var kind := rng.rand_weighted(effective_weights(balloon.slot))
-		balloon.kind = kind
-		balloon.radius = 29.0 if kind == 2 else 26.0
-		balloon.speed = rng.randf_range(Rules.BALLOON_SPEEDS[kind][0], Rules.BALLOON_SPEEDS[kind][1]) * speed_factor
-		balloon.lane_x = clampf(float(balloon.lane_x) + rng.randf_range(-60.0, 60.0), 320.0, 1130.0)
-		balloon.pos.x = _drift_x(balloon, balloon.age)
-		balloon.previous_pos = balloon.pos
 
 func nearby(center: Vector2, radius: float) -> Array[int]:
 	var result: Array[int] = []

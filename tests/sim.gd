@@ -14,6 +14,7 @@ var max_wait := 8.0
 var aim_error := 12.0
 var random_aim := false
 var overlap := false
+var cap_base := -1
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -22,12 +23,13 @@ func _initialize() -> void:
 		if args[i].begins_with("--"):
 			opts[args[i].trim_prefix("--")] = args[i + 1]
 	var seeds := int(opts.get("seeds", "100"))
+	cap_base = int(opts.get("capbase", "-1"))
 	match opts.get("mode", "campaign"):
 		"coeff":
 			_coeff(opts.get("card", ""), opts.get("context", "blast"), seeds,
 				int(opts.get("level", "5")), opts)
 		"firstpick":
-			_firstpick(seeds, int(opts.get("level", "5")))
+			_firstpick(seeds, int(opts.get("level", "5")), opts.get("arch", "wind"))
 		"campaign":
 			_campaign(opts.get("strategy", "blast"), opts.get("policy", "normal"), seeds)
 	quit(0)
@@ -62,12 +64,12 @@ func _coeff(card_id: String, context_name: String, seeds: int, level: int, opts:
 		base_total += _play_level(seed_number, level, ctx.picks, [], ctx.weights)
 		var weights: Array = ctx.weights.duplicate()
 		if card_id == "gold_bag":
-			weights[1] = 0.5
+			weights[1] = 1.0
 		card_total += _play_level(seed_number, level, ctx.picks, [card_id], weights)
 	var ratio := float(card_total) / maxf(base_total, 1)
 	print(JSON.stringify({"card": card_id, "name": card.get("name", "?"),
 		"rarity": card.get("rarity", "?"), "target": card.get("target", 0),
-		"context": context_name, "seeds": seeds, "level": level + 1,
+		"context": context_name, "capbase": cap_base, "seeds": seeds, "level": level + 1,
 		"base_avg": snappedf(float(base_total) / seeds / 10.0, 0.01),
 		"card_avg": snappedf(float(card_total) / seeds / 10.0, 0.01),
 		"ratio": snappedf(ratio, 0.001)}))
@@ -78,6 +80,7 @@ func _play_level(seed_number: int, level: int, picks: Array, cards: Array,
 	var aiming := RandomNumberGenerator.new()
 	aiming.seed = seed_number * 7919 + level * 104729
 	var run := Run.new()
+	run.kind_cap_base_override = cap_base
 	run.start(seed_number)
 	run.level = level
 	run.debug_set_build(picks, cards, weights)
@@ -127,7 +130,12 @@ func _wait_and_fire(run: Run, aim: float, wait: float) -> void:
 		run.fire_cooldown = 0.0
 		run.fire()
 
-func _firstpick(seeds: int, level: int) -> void:
+func _firstpick(seeds: int, level: int, arch_name: String = "wind") -> void:
+	var arch: int = {"blast": 0, "mark": 1, "wind": 2}.get(arch_name, 2)
+	var pick_picks := [0, 0, 0]
+	pick_picks[arch] = 1
+	var pick_weights := [6.0, 0.0, 0.0, 0.0, 0.0]
+	pick_weights[Cards.ARCH_KINDS[arch]] = 1.0
 	aim_error = 12.0
 	max_wait = 3.5
 	overlap = false
@@ -135,8 +143,8 @@ func _firstpick(seeds: int, level: int) -> void:
 	var pick_total := 0
 	for seed_number in range(1, seeds + 1):
 		base_total += _play_level(seed_number, level, [0, 0, 0], [], [6.0, 0.0, 0.0, 0.0, 0.0])
-		pick_total += _play_level(seed_number, level, [0, 0, 1], [], [6.0, 0.0, 0.0, 0.0, 1.0])
-	print(JSON.stringify({"mode": "firstpick", "seeds": seeds, "level": level + 1,
+		pick_total += _play_level(seed_number, level, pick_picks, [], pick_weights)
+	print(JSON.stringify({"mode": "firstpick", "arch": arch_name, "capbase": cap_base, "seeds": seeds, "level": level + 1,
 		"base_avg": snappedf(float(base_total) / seeds / 10.0, 0.01),
 		"pick_avg": snappedf(float(pick_total) / seeds / 10.0, 0.01),
 		"ratio": snappedf(float(pick_total) / maxf(base_total, 1), 0.001)}))
@@ -159,6 +167,7 @@ func _campaign(strategy: String, policy: String, seeds: int) -> void:
 		var aiming := RandomNumberGenerator.new()
 		aiming.seed = seed_number * 7919
 		var run := Run.new()
+		run.kind_cap_base_override = cap_base
 		run.start(seed_number)
 		var guard := 0
 		while run.phase == Run.Phase.SHOOTING or run.phase == Run.Phase.REWARD:

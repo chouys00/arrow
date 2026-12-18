@@ -28,7 +28,7 @@ const ARCH_FX_ICONS := [
 ]
 const NEUTRAL_ICONS := {
 	"quiver_up": preload("res://assets/art/icon_bow.png"),
-	"gust_up": preload("res://assets/art/fx_gust.png"),
+	"field_bloom": preload("res://assets/art/fx_gust.png"),
 	"reroll": preload("res://assets/art/icon_wind.png"),
 	"gold_bag": preload("res://assets/art/balloon_gold.png"),
 	"wind_charm": preload("res://assets/art/icon_wind.png"),
@@ -38,7 +38,6 @@ const NEUTRAL_ICONS := {
 }
 
 signal start_requested
-signal gust_requested
 signal slot_requested(slot: int)
 signal reward_requested(option: int)
 signal rune_slot_requested(slot: int)
@@ -73,7 +72,6 @@ var results_box: HBoxContainer
 var banner: Label
 var fade_rect: ColorRect
 var flash_rect: ColorRect
-var gust_button: Button
 var owned_label: Label
 var level_label: Label
 var card_parts: Array[Dictionary] = []
@@ -142,12 +140,6 @@ func _ready() -> void:
 	abilities_button.pressed.connect(func() -> void: toggle_abilities())
 	bottom.add_child(abilities_button)
 	_animate_button(abilities_button)
-	gust_button = _button("陣風\nG")
-	gust_button.focus_mode = Control.FOCUS_NONE
-	gust_button.custom_minimum_size = Vector2(84, 72)
-	gust_button.pressed.connect(func() -> void: gust_requested.emit())
-	bottom.add_child(gust_button)
-	_animate_button(gust_button)
 	for slot in Rules.ARROWS + 1:
 		var button := _button("")
 		button.toggle_mode = true
@@ -330,7 +322,8 @@ func _ready() -> void:
 func _build_intro() -> void:
 	var rows := [
 		["目標", AMBER, "連過 12 關；每關 5 支箭，分數達標就過關"],
-		["操作", CREAM, "W/S 或 ↑↓ 移動　｜　左鍵射箭　｜　G 陣風重抽場面　｜　Tab 看能力"],
+		["操作", CREAM, "W/S 或 ↑↓ 移動　｜　左鍵射箭　｜　Tab 看能力"],
+		["場面", CREAM, "氣球飄走會從同一道下方循環回來；特殊球有場上上限，選卡可提高"],
 		["爆破", Cards.ARCH_COLORS[0], "紅色爆裂球聚集連鎖，一爆清一片"],
 		["標記", Cards.ARCH_COLORS[1], "紫色標記球打底，同一箭破得越多加分越多"],
 		["巨箭", Cards.ARCH_COLORS[2], "藍色巨箭球射破後，這一箭立刻變大、判定變寬"],
@@ -446,7 +439,7 @@ func _ability_row(card: Dictionary, tag: String) -> void:
 	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var name_label := _label("%s　【%s】" % [card.name, tag], 19, Cards.color_of(card))
 	text_box.add_child(name_label)
-	var desc := _label(card.desc, 16, CREAM)
+	var desc := _label(Cards.desc_of(card, run.kind_caps(), run.owned), 16, CREAM)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text_box.add_child(desc)
 	row.add_child(text_box)
@@ -672,14 +665,6 @@ func _process(delta: float) -> void:
 	if run.phase == Run.Phase.SHOOTING:
 		refresh()
 		coin_layer.queue_redraw()
-		# 陣風可用時脈衝提示
-		if gust_button != null:
-			gust_button.pivot_offset = gust_button.size * 0.5
-			if run.gust_charges > 0 and not gust_button.is_hovered():
-				var pulse := 1.0 + 0.05 * (0.5 + 0.5 * sin(_anim_time * 5.0))
-				gust_button.scale = Vector2.ONE * pulse
-			elif not gust_button.is_hovered():
-				gust_button.scale = Vector2.ONE
 		# 風勢即將滿格閃光提示
 		var projected := run.wind_meter + run.current_wind_gain()
 		if projected >= 100.0 and not _wind_full_announced and run.goal_time >= 0.0:
@@ -775,9 +760,6 @@ func refresh() -> void:
 	_prev_phase = run.phase
 	_prev_level = run.level
 	var ready := run.phase == Run.Phase.READY
-	if gust_button != null:
-		gust_button.text = "陣風 %d\nG" % (Rules.GUST_PER_LEVEL if ready else run.gust_charges)
-		gust_button.disabled = not playing or run.gust_charges <= 0
 	level_label.text = "第 %d / %d 關" % [run.level + 1, Rules.GOALS.size()]
 	# 即時分數：已結算＋飛行中箭已破的分數，射破當下就跳動（結算分 run.score 要等箭飛出才入帳）
 	var live: int = run.live_score()
@@ -785,10 +767,9 @@ func refresh() -> void:
 	header.text = "%s / %s 分%s" % [Rules.score_text(live),
 		Rules.score_text(Rules.GOALS[run.level]), "　達標！" if reached and playing else ""]
 	header.add_theme_color_override("font_color", SUCCESS if reached else AMBER)
-	status.text = "氣球剩餘 %02d　·　箭矢 %d / %d　·　陣風 %d（G）　·　風勢 %d%%（本關 +%d%%）" % [
-		Rules.TOTALS[0] if ready else run.field.active.size() + run.field.remaining,
+	status.text = "箭矢 %d / %d　·　風勢 %d%%（本關 +%d%%）" % [
 		Rules.ARROWS if ready else run.quiver.size() - run.quiver.count(-1),
-		run.arrow_count(), Rules.GUST_PER_LEVEL if ready else run.gust_charges,
+		run.arrow_count(),
 		roundi(run.wind_meter), roundi(run.current_wind_gain())]
 	var shot_status := "移到氣球即將經過的高度　｜　1–6 選箭"
 	if run.last_shot >= 0:
@@ -856,7 +837,7 @@ func refresh() -> void:
 				parts.tag.text = "【 %s · %s 】" % [arch_name, Cards.RARITY_NAMES[card.rarity]]
 				parts.tag.add_theme_color_override("font_color",
 					DANGER if card.rarity == "cost" else MUTED)
-				parts.desc.text = card.desc
+				parts.desc.text = Cards.desc_of(card, run.kind_caps(), run.owned)
 				parts.icon.texture = _card_icon(card)
 				# 稀有雙通道：金邊＋寶石；代價紅邊＋紅標籤
 				parts.gem.text = "◆" if card.rarity == "rare" else "◇"

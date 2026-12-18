@@ -20,16 +20,13 @@ const TEX_ARROW := preload("res://assets/art/arrow.png")
 const TEX_EXPLOSION := preload("res://assets/art/fx_explosion.png")
 const TEX_POP := preload("res://assets/art/fx_pop.png")
 const TEX_MARK := preload("res://assets/art/fx_mark.png")
-const TEX_GUST := preload("res://assets/art/fx_gust.png")
 const TEX_WIND := preload("res://assets/art/fx_wind.png")
 const FONT := preload("res://assets/jf-openhuninn.ttf")
 
 var run: Run
 var effects: Array[Dictionary] = []
 var release_timer := 0.0
-var gust_timer := 0.0
 var prev_shots := 0
-var prev_gust := -1
 var time := 0.0
 var shake_timer := 0.0
 var hitstop_until_msec := 0
@@ -55,14 +52,10 @@ func _process(delta: float) -> void:
 	shake_timer = maxf(0.0, shake_timer - delta / maxf(Engine.time_scale, 0.01))
 	time += delta
 	release_timer = maxf(0.0, release_timer - delta)
-	gust_timer = maxf(0.0, gust_timer - delta)
 	if run != null:
 		if run.shots.size() > prev_shots:
 			release_timer = 0.4
 		prev_shots = run.shots.size()
-		if prev_gust >= 0 and run.gust_charges < prev_gust:
-			gust_timer = 0.7
-		prev_gust = run.gust_charges
 	for index in range(effects.size() - 1, -1, -1):
 		effects[index].age += delta
 		if effects[index].age >= 0.8:
@@ -113,13 +106,6 @@ func _draw() -> void:
 		draw_texture_rect(TEX_ARROW, Rect2(-Vector2(size.x, size.y * 0.5), size), false,
 			Color(0.75, 0.97, 1.0) if shot.grow_level > 0 else Color.WHITE)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if gust_timer > 0.0:
-		var t := 1.0 - gust_timer / 0.7
-		for row in 3:
-			var gx := lerpf(120.0, 1050.0, t) - row * 90.0
-			var gy := 230.0 + row * 130.0 + sin(time * 9.0 + row) * 12.0
-			draw_texture_rect(TEX_GUST, Rect2(gx, gy, 220, 133), false,
-				Color(1, 1, 1, 0.75 * (1.0 - t * 0.5)))
 	for effect in effects:
 		_draw_effect(effect)
 	draw_rect(Rect2(0, 0, 1280, field.position.y), INK)
@@ -144,9 +130,6 @@ func _draw_effect(effect: Dictionary) -> void:
 	elif kind == 4:
 		tex = TEX_WIND
 		base = 130.0
-	elif kind == 5:
-		tex = TEX_GUST
-		base = 110.0
 	# 破裂縮放彈跳：先脹大再回彈（squash & stretch）
 	var bounce := 1.0 + 0.4 * sin(minf(age / 0.28, 1.0) * PI) * (1.0 - age / 0.8)
 	var grow := base * (0.55 + age * 1.15) * bounce

@@ -84,7 +84,7 @@ func _initialize() -> void:
 					cleared = true
 					clear_times.append(snappedf(run.level_time, 0.01))
 				if run.phase != Run.Phase.SHOOTING and run.quiver.count(-1) < Rules.ARROWS \
-						and not (run.field.active.is_empty() and run.field.remaining == 0):
+						:
 					run.results.clear()
 					run.score = 0
 					run.phase = Run.Phase.SHOOTING

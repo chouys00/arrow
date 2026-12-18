@@ -30,7 +30,7 @@ func _check(condition: bool, message: String) -> void:
 func _test_flow() -> void:
 	var run := Run.new()
 	run.start(42)
-	_check(run.field.remaining == Rules.TOTALS[0] - 12 and run.field.active.size() == 12, "Opening counts")
+	_check(run.field.active.size() == 12, "Opening counts")
 	_check(run.field.active.filter(Rules.balloon_visible).size() == 1, "First balloon peeks in from below")
 	for opening_balloon in run.field.active:
 		_check(opening_balloon.pos.y > Rules.FIELD.end.y, "Opening starts at lower edge")
@@ -38,19 +38,14 @@ func _test_flow() -> void:
 	var balloon := run.field.active[0]
 	balloon.entry_delay = 0.0
 	balloon.pos.y = Rules.FIELD.position.y - float(balloon.radius) - 20.0
+	var escaped_kind: int = balloon.kind
+	var escaped_slot: int = balloon.slot
 	run.field.tick(0.01)
-	_check(not run.field.active.has(balloon) and run.field.active.size() == 11,
-		"Escaped balloon disappears and consumes the supply clock")
-	var slot: int = balloon.slot
-	run.field.tick(0.59)
-	_check(run.field.active.size() == 11 and run.field.remaining == Rules.TOTALS[0] - 12, "Refill waits")
-	run.field.tick(0.02)
-	var replacement := run.field.active.back() as Dictionary
-	_check(run.field.active.size() == 12 and run.field.remaining == Rules.TOTALS[0] - 13
-		and replacement.slot == slot and replacement.pos.y - replacement.radius >= Rules.FIELD.end.y,
-		"Refill preserves cap and starts below the field")
+	_check(run.field.active.has(balloon) and run.field.active.size() == 12
+		and balloon.kind == escaped_kind and balloon.slot == escaped_slot
+		and balloon.pos.y > Rules.FIELD.end.y - 10.0,
+		"Escaped balloon cycles back below in same lane, same kind")
 	run.field.active.clear()
-	run.field.remaining = 0
 	run.field.active.append(_balloon(999, 0, Vector2(320, 225)))
 	for index in 5:
 		_shoot(run, 571.0)
@@ -65,11 +60,12 @@ func _test_flow() -> void:
 	_check(run.phase == Run.Phase.REWARD and run.level == 0
 		and run.results == [Rules.GOALS[0]],
 		"Last arrow reaching threshold opens the reward choice")
+	# 無總球數限制：只射一箭未達標不會因球耗盡失敗
 	run.start(42)
-	run.field.remaining = 0
 	run.field.active.assign([_balloon(10, 0, Vector2(300, 365))])
 	_shoot(run)
-	_check(run.phase == Run.Phase.LOST and run.quiver.count(-1) == 1, "Exhausted targets lose below goal")
+	_check(run.phase == Run.Phase.SHOOTING and run.quiver.count(-1) == 1,
+		"No balloon supply limit; only arrows limit the level")
 
 func _test_collision_and_chain() -> void:
 	var run := Run.new()
@@ -82,8 +78,8 @@ func _test_collision_and_chain() -> void:
 		_balloon(1, 3, Vector2(366, 365))
 	])
 	_shoot(run)
-	_check(run.base_score == 51 and run.chain_score == 10 and run.rune_score == 10, "Swept hit and overlapping effects score once")
-	_check(run.last_shot == 71 and run.phase == Run.Phase.SHOOTING, "Finish entire chain before transition")
+	_check(run.base_score == 61 and run.chain_score == 10 and run.rune_score == 10, "Swept hit and overlapping effects score once")
+	_check(run.last_shot == 81 and run.phase == Run.Phase.SHOOTING, "Finish entire chain before transition")
 
 func _test_arrow_body() -> void:
 	var shot := Shot.new(-1, Vector2(500, 365))
@@ -170,7 +166,7 @@ func _test_rewards() -> void:
 		run.choose(0)
 	run.field.active.assign([_balloon(0, 1, Vector2(300, 365))])
 	_shoot(run)
-	_check(run.last_shot == 20, "Gold balloon scores 2 without rune bonus")
+	_check(run.last_shot == 30, "Gold balloon scores 30 without rune bonus")
 	run.start(71)
 	_check(run.slot_runes.count(-1) == 6 and _only_ball_kinds(run, [0])
 		and run.picks == [0, 0, 0] and run.owned.is_empty(),
@@ -198,21 +194,25 @@ func _test_spawn_weights() -> void:
 		run.field.active.assign([
 			_balloon(100, 0, Vector2.ZERO), _balloon(101, 0, Vector2.ZERO),
 			_balloon(102, 1, Vector2.ZERO)])
-		run.field.remaining = 1
 		var spawned := run.field._new_balloon(0, 320.0)
 		gold_draws += int(spawned.kind == 1)
 	_check(gold_draws > 470 and gold_draws < 680,
 		"Spawn probabilities follow base 6:1 weights (about one gold in seven)")
+	# 特殊球場上上限：達上限種類權重歸零
+	run.field.base_weights = PackedFloat32Array([6, 1, 1, 0, 0])
+	run.field.kind_caps.assign([99, 1, 2, 1, 1])
+	run.field.active.assign([_balloon(100, 1, Vector2.ZERO), _balloon(101, 2, Vector2.ZERO)])
+	_check(run.field.effective_weights() == PackedFloat32Array([6, 0, 1, 0, 0]),
+		"Kind at field cap gets zero spawn weight")
 	# 相同亂數狀態、不同補位前的球池：確保補位當下抽選，沒有預抽種類。
 	for kind in [1, 3]:
 		run.field.active.clear()
 		run.field.base_weights = PackedFloat32Array([0, 0, 0, 0, 0])
 		run.field.base_weights[kind] = 1
-		run.field.remaining = 1
 		run.field.refill[0] = Vector2(320.0, 0.005)
 		run.field.tick(0.01)
-		_check(run.field.active.size() == 1 and run.field.active[0].kind == kind
-			and run.field.remaining == 0, "Refill uses current weights and consumes one remaining balloon")
+		_check(run.field.active.size() == 1 and run.field.active[0].kind == kind,
+			"Refill uses current weights")
 
 func _clear_level(run: Run) -> void:
 	run.score = Rules.GOALS[run.level] - 10
@@ -245,7 +245,7 @@ func _test_campaign() -> void:
 	_check(false, "Build campaign did not win")
 
 func _test_twelve_levels() -> void:
-	_check(Rules.GOALS.size() == 12 and Rules.TOTALS.size() == 12 and Rules.CAPS.size() == 12, "Twelve complete level definitions")
+	_check(Rules.GOALS.size() == 12 and Rules.CAPS.size() == 12, "Twelve complete level definitions")
 	var run := Run.new()
 	run.start(7)
 	for level in 12:
@@ -301,12 +301,17 @@ func _test_card_pool() -> void:
 	# 金球袋與代價卡權重
 	run.apply_card("gold_bag")
 	_check(is_equal_approx(run.weights[1], 1.0), "Gold bag adds low gold weight")
+	# 上限：初始 2＋氣球卡 5 次 = 7；不穩定火藥再 +3；球場豐盈三流派各 +1
+	_check(run.kind_caps()[2] == 7, "Balloon picks raise kind cap by 1 each")
 	run.apply_card("unstable")
-	_check(is_equal_approx(run.spawn_weights()[2], 5.6), "Unstable doubles blast spawn")
+	_check(run.kind_caps()[2] == 10, "Unstable raises blast cap by 3")
+	_check(Cards.desc_of(Cards.by_id("balloon_blast"), run.kind_caps(), run.owned).contains("上限 +1"),
+		"Cap increase is explicit in card text")
 	# 中立卡數值
 	run.apply_card("quiver_up")
-	run.apply_card("gust_up")
-	_check(run.arrow_count() == 6 and run.gust_cap() == 3, "Quiver and gust cap neutrals")
+	run.apply_card("field_bloom")
+	_check(run.arrow_count() == 6 and run.kind_caps()[2] == 11 and run.kind_caps()[3] == 3,
+		"Quiver and field bloom neutrals")
 	# 重抽
 	run.start(5)
 	run.apply_card("reroll")
@@ -318,7 +323,6 @@ func _setup_run(cards: Array, kinds_weights: Array) -> Run:
 	var run := Run.new()
 	run.start(11)
 	run.debug_set_build([1, 1, 1], cards, kinds_weights)
-	run.field.remaining = 0
 	return run
 
 func _test_abilities() -> void:
@@ -343,6 +347,22 @@ func _test_abilities() -> void:
 	var before := run.live_score()
 	run.tick(1.0 / 60.0)
 	_check(run.live_score() == before + 7, "Fire zone burns for 0.7 points")
+	# 火區在箭結算後燒破達標也要過關（防軟鎖）
+	run = _setup_run(["fire_zone"], [6, 0, 1, 0, 0])
+	run.score = Rules.GOALS[0] - 7
+	run.quiver.fill(-1)
+	run.fire_zones.append({"pos": Vector2(400, 365), "ttl": 3.0, "shot": Shot.new(-1, Vector2.ZERO)})
+	run.field.active.assign([_balloon(9, 0, Vector2(430, 365))])
+	run.tick(1.0 / 60.0)
+	_check(run.phase == Run.Phase.REWARD, "Fire zone reaching goal after arrows settle clears level")
+	run = _setup_run(["fire_zone"], [6, 0, 1, 0, 0])
+	run.field.active.assign([_balloon(1, 2, Vector2(400, 365))])
+	run.fire()
+	for frame in 200:
+		run.tick(1.0 / 60.0)
+		if not run.fire_zones.is_empty():
+			break
+	run.field.active.append(_balloon(9, 0, Vector2(430, 365)))
 	for frame in 600:
 		run.tick(1.0 / 60.0)
 		if run.shots.is_empty():
@@ -368,7 +388,7 @@ func _test_abilities() -> void:
 	run.field.active.assign([_balloon(1, 2, Vector2(400, 365)),
 		_balloon(2, 0, Vector2(450, 365))])
 	_shoot(run)
-	_check(run.last_shot == 18, "Unstable blast balloon scores 0.8, victim scores")
+	_check(run.last_shot == 18, "Unstable: blast 8, victim 10")
 	# 標記連鎖：射破標記連鎖另一顆標記
 	run = _setup_run(["mark_chain"], [6, 0, 0, 1, 0])
 	run.field.active.assign([_balloon(1, 3, Vector2(400, 365)),
@@ -450,9 +470,9 @@ func _test_abilities() -> void:
 		run.tick(1.0 / 60.0)
 		if run.shots.is_empty():
 			break
-	# 沉重巨箭：出現率 x2、箭速 -20%
+	# 沉重巨箭：巨箭上限 +1、箭速 -10%
 	run = _setup_run(["heavy_giant"], [6, 0, 0, 0, 1])
-	_check(is_equal_approx(run.spawn_weights()[4], 1.5), "Heavy giant doubles giant spawn")
+	_check(run.kind_caps()[4] == 4, "Heavy giant raises giant cap by 1")
 	run.fire()
 	_check(is_equal_approx(run.shots[0].velocity.length(), Rules.SPEED * 0.9),
 		"Heavy giant slows arrow")
@@ -462,6 +482,7 @@ func _test_abilities() -> void:
 			break
 	# 生成加權：最後 4 道巨箭權重 x0.2，前 12 道正常
 	run = _setup_run([], [6, 0, 0, 0, 1])
+	run.field.active.clear()
 	var w_front: float = run.field.effective_weights(0)[4]
 	var w_back: float = run.field.effective_weights(15)[4]
 	_check(is_equal_approx(w_back, w_front * 0.2), "Giant spawn weighted down in last 4 lanes")

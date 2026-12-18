@@ -30,7 +30,7 @@ var quiver: Array[int] = []
 var selected := 0
 var slot_runes: Array[int] = []
 var pending_rune := -1
-var gust_charges := 0
+var kind_cap_base_override := -1 # 模擬校準用：覆寫特殊球初始上限
 var wind_meter := 0.0
 var level_time := 0.0
 var goal_time := -1.0
@@ -54,8 +54,23 @@ func has(id: String) -> bool:
 func arrow_count() -> int:
 	return Rules.ARROWS + (1 if has("quiver_up") else 0)
 
-func gust_cap() -> int:
-	return Rules.GUST_CAP + (1 if has("gust_up") else 0)
+## 每種球場上最大數量：初始上限＋氣球卡每次 +1＋明示於卡片的能力/中立加成。
+func kind_caps() -> Array[int]:
+	var caps: Array[int] = []
+	caps.assign(Rules.BASE_KIND_CAPS)
+	if kind_cap_base_override >= 0:
+		for arch in 3:
+			caps[Cards.ARCH_KINDS[arch]] = kind_cap_base_override
+	for arch in 3:
+		caps[Cards.ARCH_KINDS[arch]] += picks[arch]
+	if has("unstable"):
+		caps[2] += 3
+	if has("heavy_giant"):
+		caps[4] += 1
+	if has("field_bloom"):
+		for arch in 3:
+			caps[Cards.ARCH_KINDS[arch]] += 1
+	return caps
 
 func start(seed_number: int) -> void:
 	seed_value = seed_number
@@ -72,7 +87,6 @@ func start(seed_number: int) -> void:
 	slot_runes.resize(Rules.ARROWS + 1)
 	slot_runes.fill(-1)
 	pending_rune = -1
-	gust_charges = 0
 	wind_meter = 0.0
 	extra_rewards = 0
 	carry_pending = 0
@@ -99,18 +113,20 @@ func _begin_level() -> void:
 	residual_pending = false
 	last_fire_time = -100.0
 	nuclear_count = 0
-	gust_charges = mini(gust_cap(), gust_charges + Rules.GUST_PER_LEVEL)
-	field.begin(Rules.TOTALS[level] + (4 if has("quiver_up") else 0), Rules.CAPS[level], spawn_weights(), rng,
+	field.begin(Rules.CAPS[level], spawn_weights(), kind_caps(), rng,
 		0.9 if has("slow_field") else 1.0)
 	changed.emit()
 
-## 實際生成權重：代價卡讓對應球種出現率 ×2
+## 實際生成權重（上限由 field 依 kind_caps 在抽選時歸零達上限種類）
 func spawn_weights() -> Array[float]:
 	var result := weights.duplicate()
 	if has("unstable"):
-		result[2] *= 2.0
+		result[2] *= 3.0
 	if has("heavy_giant"):
 		result[4] *= 1.5
+	if has("field_bloom"):
+		for arch in 3:
+			result[Cards.ARCH_KINDS[arch]] += 0.3
 	return result
 
 func move(axis: float, delta: float) -> void:
@@ -129,14 +145,6 @@ func current_wind_gain() -> float:
 	var t := goal_time if goal_time >= 0.0 else level_time
 	var gain := Rules.wind_gain(t)
 	return gain * 1.2 if has("wind_charm") else gain
-
-func gust() -> bool:
-	if phase != Phase.SHOOTING or gust_charges <= 0:
-		return false
-	gust_charges -= 1
-	field.gust()
-	changed.emit()
-	return true
 
 func select(slot: int) -> void:
 	if phase == Phase.SHOOTING and slot >= 0 and slot < quiver.size() and quiver[slot] >= 0:
@@ -191,7 +199,9 @@ func tick(delta: float) -> void:
 	if finished:
 		_finish_volley()
 		changed.emit()
-	elif shots.is_empty() and field.active.is_empty() and field.remaining == 0:
+	elif shots.is_empty() and (score >= Rules.GOALS[level]
+			or quiver.count(-1) == arrow_count()):
+		# 火區在箭結算後燒破達標（或箭用完）也要結算，避免軟鎖
 		_finish_volley()
 		changed.emit()
 
@@ -332,8 +342,6 @@ func _score_pop(shot: Shot, balloon: Dictionary, source: String) -> int:
 		return flat
 	var kind: int = balloon.kind
 	var points: int = Rules.BALLOON_POINTS[kind]
-	if kind == 2 and has("unstable"):
-		points = 8
 	if source == "markchain":
 		points = 8
 	if kind == 3 and has("focused_hunter"):
@@ -399,8 +407,7 @@ func _finish_volley() -> void:
 			_draw_offers()
 		else:
 			_advance()
-	elif quiver.count(-1) == arrow_count() \
-			or (field.active.is_empty() and field.remaining == 0):
+	elif quiver.count(-1) == arrow_count():
 		results.append(score)
 		phase = Phase.LOST
 
@@ -475,5 +482,4 @@ func debug_set_build(new_picks: Array, card_ids: Array, new_weights: Array) -> v
 		owned[id] = true
 		owned_order.append(id)
 	weights.assign(new_weights)
-	gust_charges = 0
 	_begin_level()
