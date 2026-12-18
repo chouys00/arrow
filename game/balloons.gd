@@ -5,8 +5,6 @@ const Rules = preload("res://game/rules.gd")
 const APPEAR_STAGGER := 0.5
 const APPEAR_DURATION := 0.35
 const REFILL_DELAY := 0.3
-const ENTRY_BOOST_FACTOR := 2.6
-const ENTRY_BOOST_ZONE := 220.0
 const EXIT_TAIL := 16.0
 
 var active: Array[Dictionary] = []
@@ -89,14 +87,7 @@ func tick(delta: float) -> void:
 			balloon.entry_delay = delay - delta
 			continue
 		var elapsed := delta - delay
-		# 補球進場加速：從底部快速升入場內再恢復正常速度，縮短破球後的密度空窗。
-		var speed_factor_now := 1.0
-		if balloon.get("entry_boost", false):
-			if balloon.pos.y > Rules.FIELD.end.y - ENTRY_BOOST_ZONE:
-				speed_factor_now = ENTRY_BOOST_FACTOR
-			else:
-				balloon.entry_boost = false
-		balloon.pos.y -= balloon.speed * speed_factor_now * elapsed
+		balloon.pos.y -= balloon.speed * elapsed
 		# Stationary targets used by the rule checks have no drift.
 		if not balloon.has("lane_x"):
 			continue
@@ -117,7 +108,6 @@ func tick(delta: float) -> void:
 		balloon.pos.y = Rules.FIELD.end.y + float(balloon.radius) * 0.4
 		balloon.previous_pos = balloon.pos
 		balloon.appear = 0.0
-		balloon.entry_boost = true
 		active.append(balloon)
 		refill.erase(slot)
 
