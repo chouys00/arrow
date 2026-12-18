@@ -1,0 +1,47 @@
+name: Deploy Web to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode assets
+        run: sh tools/decode_assets.sh
+      - name: Download Godot 4.7.1 and export templates
+        run: |
+          curl -sL -o godot.zip https://github.com/godotengine/godot/releases/download/4.7.1-stable/Godot_v4.7.1-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.7.1-stable_linux.x86_64
+          curl -sL -o templates.tpz https://github.com/godotengine/godot/releases/download/4.7.1-stable/Godot_v4.7.1-stable_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/4.7.1.stable
+          unzip -q templates.tpz -d templates_extract
+          cp templates_extract/templates/* ~/.local/share/godot/export_templates/4.7.1.stable/
+      - name: Import and export Web
+        run: |
+          ./Godot_v4.7.1-stable_linux.x86_64 --headless --import . || true
+          mkdir -p build/web
+          ./Godot_v4.7.1-stable_linux.x86_64 --headless --export-release "Web" build/web/index.html
+          ls -la build/web
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+      - id: deployment
+        uses: actions/deploy-pages@v4
