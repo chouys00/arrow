@@ -112,4 +112,22 @@ func _run() -> void:
 	game.run.fire()
 	await create_timer(1.6).timeout
 	await _save("18-giant-arrow.png")
+	# 19: 整數分數 HUD（射擊中，分數無小數）
+	game.run.start(33)
+	game.hud.refresh()
+	await create_timer(3.0).timeout
+	game.run.archer_y = 380.0
+	game.run.fire()
+	await create_timer(2.4).timeout
+	print("19 header=", game.hud.header.text)
+	await _save("19-int-score-hud.png")
+	# 19b: 整數分數結算
+	game.run.start(9)
+	game.run.level = 11
+	game.run.score = 345
+	game.run.results.assign([125, 158, 205, 218, 231, 247, 259, 268, 285, 304, 318, 345])
+	game.run.phase = game.run.Phase.WON
+	game.hud.refresh()
+	await create_timer(2.6).timeout
+	await _save("19-int-score-settle.png")
 	quit(0)

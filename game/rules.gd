@@ -2,7 +2,7 @@ extends RefCounted
 
 const TOTALS := [48, 56, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64]
 const CAPS := [12, 14, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16]
-# 分數以十分之一分儲存、顯示時除以 10：普通球 1 分，12 關門檻依每箭期望值 × 約 2.7～2.9 箭校準（含風勢額外三選一）。
+# 分數以十分之一分儲存、顯示乘 10 整數化：普通球 10 分，12 關門檻依每箭期望值 × 約 2.7～2.9 箭校準（含風勢額外三選一）。
 const SCORE_SCALE := 10
 const GOALS := [120, 160, 210, 220, 230, 250, 260, 270, 290, 310, 320, 330]
 
@@ -31,7 +31,7 @@ const BALLOON_WEIGHT_STEP := 1
 const BALLOON_REPEAT_FACTOR := 1.0
 const BALLOON_COLORS := [Color("#73c5bc"), Color("#f5c56c"), Color("#fa886f"), Color("#cbb0eb"), Color("#35c4e8")]
 const RUNE_NAMES := ["鍍金符文", "連鎖符文", "寬刃符文"]
-const RUNE_TEXT := ["這支箭每射破一顆金球多 0.5 分", "這支箭射破至少兩顆球時多 1 分", "擦過氣球邊緣也能射破，較容易連中"]
+const RUNE_TEXT := ["這支箭每射破一顆金球多 5 分", "這支箭射破至少兩顆球時多 10 分", "擦過氣球邊緣也能射破，較容易連中"]
 const ARCHER_X := 118.0
 const FIELD := Rect2(38, 128, 1204, 474)
 const MARK_BONUS := 5
@@ -57,9 +57,8 @@ static func wind_gain(clear_time: float) -> float:
 const WIDE_HIT_MARGIN := 10.0
 
 static func score_text(value: int) -> String:
-	var whole := value / SCORE_SCALE
-	var tenth := value % SCORE_SCALE
-	return str(whole) if tenth == 0 else "%d.%d" % [whole, tenth]
+	# 顯示整數化：內部十分之一分直接顯示（普通球 10 分），不出現小數點。
+	return str(value)
 
 static func balloon_visible(balloon: Dictionary) -> bool:
 	var y: float = balloon.pos.y
