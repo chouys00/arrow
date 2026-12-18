@@ -77,6 +77,11 @@ var owned_label: Label
 var level_label: Label
 var card_parts: Array[Dictionary] = []
 var reroll_button: Button
+var intro_box: VBoxContainer
+var abilities_button: Button
+var abilities_overlay: ColorRect
+var abilities_list: VBoxContainer
+var abilities_open := false
 var _prev_phase := -1
 var _prev_level := -1
 var _prev_wind := 0.0
@@ -130,6 +135,12 @@ func _ready() -> void:
 	footer.custom_minimum_size.x = 280
 	footer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(footer)
+	abilities_button = _button("能力\nTab")
+	abilities_button.focus_mode = Control.FOCUS_NONE
+	abilities_button.custom_minimum_size = Vector2(84, 72)
+	abilities_button.pressed.connect(func() -> void: toggle_abilities())
+	bottom.add_child(abilities_button)
+	_animate_button(abilities_button)
 	gust_button = _button("陣風\nG")
 	gust_button.focus_mode = Control.FOCUS_NONE
 	gust_button.custom_minimum_size = Vector2(84, 72)
@@ -184,6 +195,10 @@ func _ready() -> void:
 	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	panel.add_child(detail)
+	intro_box = VBoxContainer.new()
+	intro_box.add_theme_constant_override("separation", 8)
+	panel.add_child(intro_box)
+	_build_intro()
 	# 結算區：分數跳動累計、星級、風勢結算條、通關各關成績
 	settle_box = VBoxContainer.new()
 	settle_box.add_theme_constant_override("separation", 6)
@@ -276,7 +291,7 @@ func _ready() -> void:
 		equip_row.add_child(button)
 		rune_slots.append(button)
 		_animate_button(button)
-	start = _button("開始試射")
+	start = _button("開始")
 	start.custom_minimum_size = Vector2(260, 60)
 	start.add_theme_font_size_override("font_size", 24)
 	var start_style := _box(AMBER, Color("#ffe1a0"))
@@ -289,6 +304,7 @@ func _ready() -> void:
 	start.pressed.connect(func() -> void: start_requested.emit())
 	panel.add_child(start)
 	_animate_button(start)
+	_build_abilities_panel()
 	# 過場層：關卡橫幅、淡入淡出、風勢滿格閃光（皆不擋輸入）
 	banner = _label("", 54, CREAM)
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -307,6 +323,142 @@ func _ready() -> void:
 	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.add_child(fade_rect)
 	fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+# ---------- 開局簡介（一頁面板） ----------
+func _build_intro() -> void:
+	var rows := [
+		["目標", AMBER, "連過 12 關；每關 5 支箭，分數達標就過關"],
+		["操作", CREAM, "W/S 或 ↑↓ 移動　｜　左鍵射箭　｜　G 陣風重抽場面　｜　Tab 看能力"],
+		["爆破", Cards.ARCH_COLORS[0], "紅色爆裂球聚集連鎖，一爆清一片"],
+		["標記", Cards.ARCH_COLORS[1], "紫色標記球打底，同一箭破得越多加分越多"],
+		["迴風", Cards.ARCH_COLORS[2], "藍色迴風球射破後，箭向上偏折掃第二排"],
+		["三選一", AMBER, "每過一關選 1 張卡，組出你的 build"],
+		["風勢", Color("#35c4e8"), "越快達標累積越多，滿格額外再選一次卡"],
+	]
+	for row in rows:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 16)
+		var key := _label(row[0], 20, row[1])
+		key.custom_minimum_size.x = 96
+		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		line.add_child(key)
+		var text := _label(row[2], 19, CREAM)
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(text)
+		intro_box.add_child(line)
+
+# ---------- 已選能力面板（Tab／按鈕開關，開啟時暫停） ----------
+func _build_abilities_panel() -> void:
+	abilities_overlay = ColorRect.new()
+	abilities_overlay.color = Color("#060f22d9")
+	abilities_overlay.visible = false
+	screen.add_child(abilities_overlay)
+	abilities_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	abilities_overlay.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var frame := PanelContainer.new()
+	var style := _box(PANEL_SOLID, BORDER)
+	style.border_color = AMBER
+	style.set_border_width(SIDE_TOP, 3)
+	for side in [SIDE_LEFT, SIDE_RIGHT]:
+		style.set_content_margin(side, 28)
+	for side in [SIDE_TOP, SIDE_BOTTOM]:
+		style.set_content_margin(side, 20)
+	frame.add_theme_stylebox_override("panel", style)
+	center.add_child(frame)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	box.custom_minimum_size = Vector2(760, 540)
+	frame.add_child(box)
+	var title := _label("已選能力", 32, CREAM)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	abilities_list = VBoxContainer.new()
+	abilities_list.add_theme_constant_override("separation", 6)
+	abilities_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(abilities_list)
+	var close := _button("關閉（Tab）")
+	close.custom_minimum_size = Vector2(200, 48)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	close.pressed.connect(func() -> void: toggle_abilities(false))
+	box.add_child(close)
+	_animate_button(close)
+
+func toggle_abilities(open := not abilities_open) -> void:
+	abilities_open = open
+	abilities_overlay.visible = open
+	if open:
+		_rebuild_abilities()
+
+func _rebuild_abilities() -> void:
+	for child in abilities_list.get_children():
+		child.queue_free()
+	_ability_section("氣球卡")
+	var any_balloon := false
+	for arch in 3:
+		if run.picks[arch] > 0:
+			any_balloon = true
+			var card := Cards.by_id(["balloon_blast", "balloon_mark", "balloon_wind"][arch])
+			_ability_row(card, "×%d" % run.picks[arch])
+	if not any_balloon:
+		abilities_list.add_child(_label("　尚未選取", 17, MUTED))
+	_ability_section("能力卡")
+	var any_ability := false
+	for id in run.owned_order:
+		var card := Cards.by_id(id)
+		if card.arch >= 0:
+			any_ability = true
+			_ability_row(card, Cards.RARITY_NAMES[card.rarity])
+	if not any_ability:
+		abilities_list.add_child(_label("　尚未選取", 17, MUTED))
+	_ability_section("中立卡")
+	var any_neutral := false
+	for id in run.owned_order:
+		var card := Cards.by_id(id)
+		if card.arch < 0:
+			any_neutral = true
+			_ability_row(card, Cards.RARITY_NAMES[card.rarity])
+	if not any_neutral:
+		abilities_list.add_child(_label("　尚未選取", 17, MUTED))
+
+func _ability_section(copy: String) -> void:
+	var label := _label(copy, 20, AMBER)
+	abilities_list.add_child(label)
+
+func _ability_row(card: Dictionary, tag: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var icon := TextureRect.new()
+	icon.texture = _card_icon(card)
+	icon.custom_minimum_size = Vector2(40, 40)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	row.add_child(icon)
+	var text_box := VBoxContainer.new()
+	text_box.add_theme_constant_override("separation", 0)
+	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var name_label := _label("%s　【%s】" % [card.name, tag], 19, Cards.color_of(card))
+	text_box.add_child(name_label)
+	var desc := _label(card.desc, 16, CREAM)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text_box.add_child(desc)
+	row.add_child(text_box)
+	abilities_list.add_child(row)
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_TAB or event.physical_keycode == KEY_TAB:
+			toggle_abilities()
+			get_viewport().set_input_as_handled()
+		elif abilities_open and event.keycode == KEY_ESCAPE:
+			toggle_abilities(false)
+			get_viewport().set_input_as_handled()
 
 # ---------- 動畫輔助 ----------
 func _animate_button(button: Button) -> void:
@@ -628,6 +780,8 @@ func refresh() -> void:
 		if transitioned:
 			_play_level_intro()
 		return
+	intro_box.visible = run.phase == Run.Phase.READY
+	detail.visible = run.phase != Run.Phase.READY
 	settle_box.visible = run.phase in [Run.Phase.REWARD, Run.Phase.WON, Run.Phase.LOST]
 	results_box.visible = run.phase == Run.Phase.WON
 	progress.text = ""
@@ -642,10 +796,10 @@ func refresh() -> void:
 		if equipping:
 			rune_slots[slot].text = "%02d\n%s" % [slot + 1, _arrow_label(slot)]
 	if run.phase == Run.Phase.READY:
+		progress.visible = true
+		progress.text = "夜間靶場 · WINDSTRING"
 		heading.text = "風弦"
-		detail.text = "夜間靶場　/　每關五支箭，連過十二關，過關三選一組 build\n\nW/S 或 ↑↓ 移動　｜　左鍵水平射擊　｜　1–6 選箭　｜　G 陣風\n紅色 × 爆裂（爆炸）　　紫色 + 標記（連鎖加分）　　藍色 ≋ 迴風（箭向上偏折）"
-
-		start.text = "開始試射"
+		start.text = "開始"
 	else:
 		heading.text = "十二關通過" if run.phase == Run.Phase.WON else "本輪結束"
 		detail.text = "第 %d 關　%s / %s 分\n氣球 %s　＋　標記連鎖 %s" % [

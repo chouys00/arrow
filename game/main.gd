@@ -100,6 +100,7 @@ func _bind_key(action: StringName, key: Key) -> void:
 	InputMap.action_add_event(action, event)
 
 func _start() -> void:
+	hud.toggle_abilities(false)
 	arena.effects.clear()
 	hud.clear_hit_feedback()
 	for voice in pop_voices:
@@ -181,12 +182,12 @@ func _physics_process(delta: float) -> void:
 			elif run.phase == Run.Phase.LOST:
 				_play("fail")
 		prev_phase = run.phase
-	if focused and run.phase == Run.Phase.SHOOTING:
+	if focused and not hud.abilities_open and run.phase == Run.Phase.SHOOTING:
 		run.move(Input.get_axis(&"archer_up", &"archer_down"), delta)
 		run.tick(delta)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not focused or run.phase != Run.Phase.SHOOTING:
+	if not focused or hud.abilities_open or run.phase != Run.Phase.SHOOTING:
 		return
 	if event is InputEventMouseButton and event.is_action_pressed(&"shoot"):
 		var click: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position

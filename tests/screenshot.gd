@@ -78,4 +78,17 @@ func _run() -> void:
 	game.hud.refresh()
 	await create_timer(0.6).timeout
 	await _save("14-title.png")
+	# 15: 開局簡介
+	await _save("15-intro.png")
+	# 16: 已選能力面板（遊戲中開啟，暫停）
+	game.run.start(21)
+	game.run.level = 5
+	game.run.debug_set_build([2, 1, 1],
+		["jump_blast", "fire_zone", "mark_chain", "gold_bag", "wind_charm"],
+		[6.0, 0.0, 1.7, 1.0, 1.0])
+	game.hud.refresh()
+	await create_timer(1.2).timeout
+	game.hud.toggle_abilities(true)
+	await create_timer(0.6).timeout
+	await _save("16-abilities.png")
 	quit(0)
