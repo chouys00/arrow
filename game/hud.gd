@@ -322,7 +322,7 @@ func _ready() -> void:
 func _build_intro() -> void:
 	var rows := [
 		["目標", AMBER, "連過 12 關；每關 5 支箭，分數達標就過關"],
-		["操作", CREAM, "W/S 或 ↑↓ 移動　｜　左鍵射箭　｜　Tab 看能力"],
+		["操作", CREAM, "W/S 或 ↑↓ 移動　｜　左鍵/空白鍵射箭　｜　Tab 看能力"],
 		["場面", CREAM, "氣球飄走會從同一道下方循環回來；特殊球有場上上限，選卡可提高"],
 		["爆破", Cards.ARCH_COLORS[0], "紅色爆裂球聚集連鎖，一爆清一片"],
 		["標記", Cards.ARCH_COLORS[1], "紫色標記球打底，同一箭破得越多加分越多"],
@@ -776,7 +776,7 @@ func refresh() -> void:
 		shot_status = "上一箭 +%s 分" % Rules.score_text(run.last_shot)
 	if not run.shots.is_empty():
 		shot_status += "　｜　%d 支箭飛行中" % run.shots.size()
-	footer.text = "W/S 或 ↑↓ 移動　｜　左鍵水平射擊\n%s" % shot_status
+	footer.text = "W/S 或 ↑↓ 移動　｜　左鍵/空白鍵水平射擊\n%s" % shot_status
 	for slot in slots.size():
 		var kind := run.quiver[slot] if slot < run.quiver.size() else -1
 		var slot_label := "普通箭" if ready else (_arrow_label(slot) if kind >= 0 else "已用完")

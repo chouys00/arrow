@@ -30,6 +30,7 @@ func _ready() -> void:
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	InputMap.action_add_event(&"shoot", click)
+	_bind_key(&"shoot", KEY_SPACE)
 	arena.run = run
 	add_child(arena)
 	hud.run = run
@@ -186,9 +187,13 @@ func _physics_process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not focused or hud.abilities_open or run.phase != Run.Phase.SHOOTING:
 		return
-	if event is InputEventMouseButton and event.is_action_pressed(&"shoot"):
-		var click: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-		if Rules.FIELD.has_point(click) and run.fire():
+	if event.is_action_pressed(&"shoot"):
+		# 左鍵需點在場內；空白鍵等同左鍵發射（同射擊間隔限制）
+		var in_field := true
+		if event is InputEventMouseButton:
+			var click: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
+			in_field = Rules.FIELD.has_point(click)
+		if in_field and run.fire():
 			_play("shoot")
 	for slot in Rules.ARROWS + 1:
 		if event.is_action_pressed(StringName("slot_%d" % slot)):

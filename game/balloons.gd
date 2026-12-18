@@ -2,8 +2,8 @@ extends RefCounted
 
 const Rules = preload("res://game/rules.gd")
 
-const OPENING_HEIGHT := 485.0
-const WAVE_INTERVAL := 1.65
+const APPEAR_STAGGER := 0.5
+const APPEAR_DURATION := 0.35
 const REFILL_DELAY := 0.6
 const EXIT_TAIL := 16.0
 
@@ -27,21 +27,21 @@ func begin(limit: int, weights: Array, caps: Array, random: RandomNumberGenerato
 	refill.clear()
 	next_id = 0
 	rng = random
-	var first := INF
+	# 開局預填滿場：高度分層打散，避免同高一排；淡入+微浮升左到右錯開。
+	# 四列高度交錯分佈（不消耗 rng）：滿場但保留一箭掃一列的對齊機會
+	var heights: Array[float] = []
+	for slot in limit:
+		var row := (slot * 7) % 4
+		heights.append(0.16 + row * 0.22 + fposmod(slot * 0.37, 0.06))
 	for slot in limit:
 		var x := 320.0 + slot * 810.0 / maxf(limit - 1, 1)
 		var balloon := _new_balloon(slot, x)
-		var crossing_age := (_entry_y(balloon) - OPENING_HEIGHT) / float(balloon.speed)
-		var flight := (_drift_x(balloon, crossing_age) - Rules.ARCHER_X - Rules.ARROW_LENGTH) / Rules.SPEED
-		var entry := (slot % Rules.BALLOON_GROUPS) * WAVE_INTERVAL + flight - crossing_age
-		balloon.entry_delay = entry
-		first = minf(first, entry)
+		var top := Rules.FIELD.position.y + float(balloon.radius) + 8.0
+		var bottom := Rules.FIELD.end.y - float(balloon.radius) - 8.0
+		balloon.pos.y = lerpf(top, bottom, heights[slot])
+		balloon.previous_pos = balloon.pos
+		balloon.appear = -APPEAR_STAGGER * slot / maxf(limit - 1, 1)
 		active.append(balloon)
-	# Start the earliest ball just inside the mask, and the rest below it.
-	for balloon in active:
-		balloon.entry_delay -= first
-		if is_zero_approx(balloon.entry_delay):
-			balloon.pos.y -= 4.0
 
 func _new_balloon(slot: int, x: float) -> Dictionary:
 	var kind := rng.rand_weighted(effective_weights(slot))
@@ -50,7 +50,7 @@ func _new_balloon(slot: int, x: float) -> Dictionary:
 	var balloon := {"id": next_id, "kind": kind, "slot": slot, "lane_x": x,
 		"radius": radius, "speed": rng.randf_range(Rules.BALLOON_SPEEDS[kind][0], Rules.BALLOON_SPEEDS[kind][1]) * speed_factor,
 		"amplitude": rng.randf_range(12.0, 28.0), "period": rng.randf_range(4.0, 7.0),
-		"phase": rng.randf_range(0.0, TAU), "age": 0.0, "entry_delay": 0.0}
+		"phase": rng.randf_range(0.0, TAU), "age": 0.0, "entry_delay": 0.0, "appear": 1.0}
 	balloon.pos = Vector2(_drift_x(balloon, 0.0), _entry_y(balloon))
 	next_id += 1
 	return balloon
@@ -80,6 +80,7 @@ func effective_weights(slot := -1) -> PackedFloat32Array:
 func tick(delta: float) -> void:
 	for balloon in active:
 		balloon.previous_pos = balloon.pos
+		balloon.appear = minf(1.0, float(balloon.get("appear", 1.0)) + delta / APPEAR_DURATION)
 		var delay: float = balloon.get("entry_delay", 0.0)
 		if delay > delta:
 			balloon.entry_delay = delay - delta

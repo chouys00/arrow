@@ -161,18 +161,23 @@ func _draw_archer(at: Vector2) -> void:
 	draw_texture_rect(tex, rect, false)
 
 func _draw_balloon(balloon: Dictionary) -> void:
-	var at: Vector2 = balloon.pos
+	var appear := clampf(float(balloon.get("appear", 1.0)), 0.0, 1.0)
+	if appear <= 0.0:
+		return
+	var eased := 1.0 - pow(1.0 - appear, 2.0)
+	var at: Vector2 = balloon.pos + Vector2(0.0, 16.0 * (1.0 - eased))
+	var fade := Color(1, 1, 1, eased)
 	var radius: float = balloon.radius
 	var tex: Texture2D = TEX_BALLOONS[balloon.kind]
 	var bob := sin(time * 2.2 + at.x * 0.05) * 0.03
 	var width := radius * 2.15 * (1.0 + bob)
 	var height := radius * 2.15 * tex.get_height() / tex.get_width() * (1.0 - bob)
 	var rect := Rect2(at - Vector2(width * 0.5, height * (0.42 + bob)), Vector2(width, height))
-	draw_texture_rect(tex, rect, false)
+	draw_texture_rect(tex, rect, false, fade)
 	if balloon.kind == 3:
 		var pulse := 0.35 + 0.3 * sin(time * 5.0)
-		draw_arc(at, radius + 7.0, 0, TAU, 40, Color(0.8, 0.55, 1.0, pulse), 2.5, true)
+		draw_arc(at, radius + 7.0, 0, TAU, 40, Color(0.8, 0.55, 1.0, pulse * eased), 2.5, true)
 	elif balloon.kind == 4:
 		var pulse := 0.35 + 0.3 * sin(time * 6.0)
 		draw_arc(at, radius + 7.0, time * 2.0, time * 2.0 + TAU * 0.75, 40,
-			Color(0.3, 0.85, 1.0, pulse), 3.0, true)
+			Color(0.3, 0.85, 1.0, pulse * eased), 3.0, true)

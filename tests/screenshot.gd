@@ -142,4 +142,9 @@ func _run() -> void:
 	await create_timer(0.9).timeout
 	print("20 status=", game.hud.status.text, " caps=", game.run.kind_caps())
 	await _save("20-field-cycle-hud.png")
+	# 21: 開局預填滿場淡入+微浮升（左到右錯開，截在淡入中段）
+	game.run.start(42)
+	game.hud.refresh()
+	await create_timer(0.45).timeout
+	await _save("21-opening-prefill.png")
 	quit(0)

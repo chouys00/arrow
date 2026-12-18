@@ -31,9 +31,11 @@ func _test_flow() -> void:
 	var run := Run.new()
 	run.start(42)
 	_check(run.field.active.size() == 12, "Opening counts")
-	_check(run.field.active.filter(Rules.balloon_visible).size() == 1, "First balloon peeks in from below")
+	_check(run.field.active.filter(Rules.balloon_visible).size() == 12, "Opening field prefilled")
 	for opening_balloon in run.field.active:
-		_check(opening_balloon.pos.y > Rules.FIELD.end.y, "Opening starts at lower edge")
+		_check(opening_balloon.pos.y > Rules.FIELD.position.y
+			and opening_balloon.pos.y < Rules.FIELD.end.y, "Opening balloons distributed in field")
+	_check(Rules.GOALS[0] == 120, "First goal is 120")
 	_check(run.quiver.count(0) == 5, "Five normal arrows")
 	var balloon := run.field.active[0]
 	balloon.entry_delay = 0.0
@@ -113,7 +115,7 @@ func _test_density() -> void:
 			_shoot(run, 485.0)
 			best = maxi(best, run.last_shot / 10)
 		best_hits.append(best)
-	_check(best_hits == [3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], "Opening layout supports three to four direct hits")
+	_check(best_hits == [4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5], "Prefilled opening supports four to five direct hits")
 	print("Opening maximum direct hits by level: ", best_hits)
 
 func _test_volley() -> void:
@@ -233,11 +235,21 @@ func _test_campaign() -> void:
 				run.tick(0.25)
 				targets = run.field.active.filter(func(b: Dictionary) -> bool:
 					return b.pos.y > 170 and b.pos.y < 570)
-			targets.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-				return Rules.BALLOON_POINTS[a.kind] > Rules.BALLOON_POINTS[b.kind])
-			var target: Dictionary = targets[0]
-			var distance: float = target.pos.x - run.origin().x - Rules.ARROW_LENGTH
-			var y: float = target.pos.y - target.speed * distance / Rules.SPEED
+			# 瞄準預測收益最高的一列（預填滿場後單目標瞄準不足以代表正常瞄準）
+			var y := 365.0
+			var best := -1.0
+			for cand in targets:
+				var cy: float = cand.pos.y - cand.speed * (cand.pos.x - run.origin().x - Rules.ARROW_LENGTH) / Rules.SPEED
+				if cy < 170.0 or cy > 570.0:
+					continue
+				var value := 0.0
+				for b in targets:
+					var by: float = b.pos.y - b.speed * (b.pos.x - run.origin().x - Rules.ARROW_LENGTH) / Rules.SPEED
+					if absf(by - cy) <= b.radius:
+						value += Rules.BALLOON_POINTS[b.kind]
+				if value > best:
+					best = value
+					y = cy
 			_shoot(run, y)
 		if run.phase == Run.Phase.WON and run.rune_score == 0:
 			print("Build campaign, seed ", seed_number, " scores ", run.results)
