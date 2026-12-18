@@ -1,3 +1,7 @@
 .godot/
 build/
 .cache/
+
+# binary assets are stored as .b64 text; decoded files are local/CI only
+assets/art/*.png
+assets/audio/*.ogg

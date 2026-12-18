@@ -2,18 +2,59 @@ extends Node2D
 
 const Rules = preload("res://game/rules.gd")
 const Run = preload("res://game/run.gd")
-const INK := Color("#0c2325")
-const PAPER := Color("#f3e3ba")
-const LINE := Color("#436461")
-const SYMBOLS := ["○", "◆", "×", "+"]
+const INK := Color("#0a1628")
+const LINE := Color("#3d6e8f")
+
+const TEX_BG := preload("res://assets/art/background.png")
+const TEX_BALLOONS := [
+	preload("res://assets/art/balloon_normal.png"),
+	preload("res://assets/art/balloon_gold.png"),
+	preload("res://assets/art/balloon_explosive.png"),
+	preload("res://assets/art/balloon_marked.png"),
+]
+const TEX_IDLE := preload("res://assets/art/archer_idle.png")
+const TEX_DRAW := preload("res://assets/art/archer_draw.png")
+const TEX_RELEASE := preload("res://assets/art/archer_release.png")
+const TEX_ARROW := preload("res://assets/art/arrow.png")
+const TEX_EXPLOSION := preload("res://assets/art/fx_explosion.png")
+const TEX_POP := preload("res://assets/art/fx_pop.png")
+const TEX_MARK := preload("res://assets/art/fx_mark.png")
+const TEX_GUST := preload("res://assets/art/fx_gust.png")
 
 var run: Run
 var effects: Array[Dictionary] = []
+var release_timer := 0.0
+var gust_timer := 0.0
+var prev_shots := 0
+var prev_gust := -1
+var time := 0.0
+var shake_timer := 0.0
+var hitstop_until_msec := 0
 
 func pop(at: Vector2, kind: int, points: int) -> void:
-	effects.append({"pos": at, "color": Rules.BALLOON_COLORS[kind], "points": points, "age": 0.0})
+	effects.append({"pos": at, "kind": kind, "color": Rules.BALLOON_COLORS[kind],
+		"points": points, "age": 0.0})
+	if kind == 2:
+		# 爆炸：輕微震屏 + 頓幀（純視覺，45ms 後恢復）
+		shake_timer = 0.35
+		Engine.time_scale = 0.08
+		hitstop_until_msec = Time.get_ticks_msec() + 45
 
 func _process(delta: float) -> void:
+	if hitstop_until_msec > 0 and Time.get_ticks_msec() >= hitstop_until_msec:
+		hitstop_until_msec = 0
+		Engine.time_scale = 1.0
+	shake_timer = maxf(0.0, shake_timer - delta / maxf(Engine.time_scale, 0.01))
+	time += delta
+	release_timer = maxf(0.0, release_timer - delta)
+	gust_timer = maxf(0.0, gust_timer - delta)
+	if run != null:
+		if run.shots.size() > prev_shots:
+			release_timer = 0.4
+		prev_shots = run.shots.size()
+		if prev_gust >= 0 and run.gust_charges < prev_gust:
+			gust_timer = 0.7
+		prev_gust = run.gust_charges
 	for index in range(effects.size() - 1, -1, -1):
 		effects[index].age += delta
 		if effects[index].age >= 0.8:
@@ -22,78 +63,98 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var field := Rules.FIELD
-	draw_rect(Rect2(0, 0, 1280, 720), INK)
-	draw_rect(field, Color("#143638"))
-	draw_circle(Vector2(1050, 234), 67, Color("#6d765c"), true, -1, true)
-	for index in 42:
-		var star := Vector2(205 + (index * 83) % 1000, 155 + (index * 47) % 228)
-		if star.distance_to(Vector2(1050, 234)) > 73.0:
-			draw_circle(star, 1.5 if index % 7 == 0 else 0.8, Color("#67827a"), true, -1, true)
-	for band in 4:
-		var points := PackedVector2Array([Vector2(field.position.x, field.end.y)])
-		for step in 31:
-			var x := field.position.x + field.size.x * step / 30.0
-			var y := 438.0 + band * 39.0 + sin(step * 0.29 + band) * 26.0
-			points.append(Vector2(x, y))
-		points.append(field.end)
-		draw_colored_polygon(points, Color("#1c4140").lerp(INK, band * 0.18))
+	if shake_timer > 0.0:
+		var magnitude := 7.0 * shake_timer / 0.35
+		draw_set_transform(Vector2(randf_range(-magnitude, magnitude),
+			randf_range(-magnitude, magnitude)), 0.0, Vector2.ONE)
+	draw_texture_rect(TEX_BG, Rect2(0, 0, 1280, 720), false)
+	draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.05, 0.12, 0.25))
+	draw_rect(field, Color(0.05, 0.12, 0.25, 0.18))
 	for x in range(208, 1238, 52):
-		draw_line(Vector2(x, 129), Vector2(x, 138), LINE)
-		draw_line(Vector2(x, 590), Vector2(x, 601), LINE)
-	draw_line(Vector2(172, 145), Vector2(172, 585), LINE, 1.0)
+		draw_line(Vector2(x, 129), Vector2(x, 138), LINE, 2.0)
+		draw_line(Vector2(x, 590), Vector2(x, 601), LINE, 2.0)
 	var origin := run.origin()
 	if run.phase == Run.Phase.SHOOTING:
 		for index in 11:
-			draw_circle(origin + Vector2(38.0 + index * 11.0, 0.0), 1.6, Color("#a5ad87"), true, -1, true)
-	_draw_archer(origin, Vector2.RIGHT)
+			var a := 0.25 + 0.55 * (0.5 + 0.5 * sin(time * 4.0 - index * 0.6))
+			draw_circle(origin + Vector2(46.0 + index * 11.0, 0.0), 1.8,
+				Color(0.75, 0.9, 1.0, a), true, -1, true)
+	_draw_archer(origin)
 	for balloon in run.field.active:
 		if Rules.balloon_visible(balloon) or (balloon.pos.y < field.position.y
 				and balloon.pos.y + balloon.radius + 16.0 > field.position.y):
 			_draw_balloon(balloon)
 	for shot in run.shots:
-		var tip := shot.position
-		draw_line(tip + Rules.ARROW_TAIL, tip, PAPER, Rules.ARROW_SHAFT_WIDTH, true)
-		draw_colored_polygon(PackedVector2Array([tip, tip + Rules.ARROW_HEAD_DOWN,
-			tip + Rules.ARROW_HEAD_UP]), Color("#f5c56c"))
-		draw_line(tip + Rules.ARROW_FEATHER_DOWN, tip + Rules.ARROW_FEATHER_END,
-			PAPER, Rules.ARROW_FEATHER_WIDTH, true)
-		draw_line(tip + Rules.ARROW_FEATHER_UP, tip + Rules.ARROW_FEATHER_END,
-			PAPER, Rules.ARROW_FEATHER_WIDTH, true)
+		var tip: Vector2 = shot.position
+		var size := Vector2(76, 25)
+		draw_texture_rect(TEX_ARROW, Rect2(tip - Vector2(size.x, size.y * 0.5), size), false)
+		draw_line(tip - Vector2(76, 0), tip - Vector2(120, 0), Color(0.7, 0.9, 1, 0.35), 2.0, true)
+	if gust_timer > 0.0:
+		var t := 1.0 - gust_timer / 0.7
+		for row in 3:
+			var gx := lerpf(120.0, 1050.0, t) - row * 90.0
+			var gy := 230.0 + row * 130.0 + sin(time * 9.0 + row) * 12.0
+			draw_texture_rect(TEX_GUST, Rect2(gx, gy, 220, 133), false,
+				Color(1, 1, 1, 0.75 * (1.0 - t * 0.5)))
 	for effect in effects:
-		var age: float = effect.age
-		var pos: Vector2 = effect.pos
-		var color: Color = effect.color
-		color.a = 1.0 - age / 0.8
-		draw_arc(pos, 18.0 + age * 80.0, 0, TAU, 32, color, 2.0, true)
-		draw_string(ThemeDB.fallback_font, pos + Vector2(-15, -24 - age * 56),
-			"+" + Rules.score_text(effect.points), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, color)
-	# Frame masks keep entering and exiting targets inside the range.
+		_draw_effect(effect)
 	draw_rect(Rect2(0, 0, 1280, field.position.y), INK)
 	draw_rect(Rect2(0, field.end.y, 1280, 118), INK)
 	draw_rect(Rect2(field.end.x, 0, 1280 - field.end.x, 720), INK)
-	draw_rect(field, LINE, false, 2.0)
+	draw_rect(field, LINE, false, 3.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-func _draw_archer(at: Vector2, direction: Vector2) -> void:
-	draw_circle(at + Vector2(-20, -17), 16, Color("#c6d9bb"), true, -1, true)
-	draw_colored_polygon(PackedVector2Array([at + Vector2(-38, -11), at + Vector2(-10, -30),
-		at + Vector2(-9, 4), at + Vector2(1, 35), at + Vector2(-41, 35)]), Color("#638e77"))
-	draw_line(at + Vector2(-26, 0), at + direction * 18, PAPER, 5.0, true)
-	var bow := at + direction * 8
-	var angle := direction.angle()
-	draw_arc(bow, 26, angle - 1.05, angle + 1.05, 24, Color("#f5c56c"), 4.0, true)
-	draw_line(bow + Vector2.from_angle(angle - 1.05) * 26,
-		bow + Vector2.from_angle(angle + 1.05) * 26, PAPER, 1.0, true)
+func _draw_effect(effect: Dictionary) -> void:
+	var age: float = effect.age
+	var pos: Vector2 = effect.pos
+	var kind: int = effect.kind
+	var fade := 1.0 - age / 0.8
+	var tex: Texture2D = TEX_POP
+	var base := 92.0
+	if kind == 2:
+		tex = TEX_EXPLOSION
+		base = 210.0
+	elif kind == 3:
+		tex = TEX_MARK
+		base = 120.0
+	# 破裂縮放彈跳：先脹大再回彈（squash & stretch）
+	var bounce := 1.0 + 0.4 * sin(minf(age / 0.28, 1.0) * PI) * (1.0 - age / 0.8)
+	var grow := base * (0.55 + age * 1.15) * bounce
+	var squash := Vector2(grow * (2.0 - bounce) * 0.92, grow)
+	draw_texture_rect(tex, Rect2(pos - squash * 0.5, squash),
+		false, Color(1, 1, 1, fade))
+	if kind == 2:
+		draw_arc(pos, 30.0 + age * 230.0, 0, TAU, 48,
+			Color(1.0, 0.55, 0.25, fade * 0.8), 4.0, true)
+	var color: Color = effect.color
+	color.a = fade
+	# 分數浮字彈跳：字級先放大回彈，位置帶輕微弧線
+	var font_size := roundi(26.0 * (1.0 + 0.55 * exp(-age * 7.0) * cos(age * 18.0)))
+	var sway := sin(age * 9.0) * 4.0 * (1.0 - age / 0.8)
+	draw_string(ThemeDB.fallback_font, pos + Vector2(-15 + sway, -34 - age * 56),
+		"+" + Rules.score_text(effect.points), HORIZONTAL_ALIGNMENT_LEFT, -1,
+		maxi(font_size, 18), color)
+
+func _draw_archer(at: Vector2) -> void:
+	var tex: Texture2D = TEX_IDLE
+	var height := 118.0
+	if release_timer > 0.0:
+		tex = TEX_RELEASE
+	elif run.phase == Run.Phase.SHOOTING:
+		tex = TEX_DRAW
+	var width := height * tex.get_width() / tex.get_height()
+	var rect := Rect2(at + Vector2(-width * 0.62, -height * 0.52), Vector2(width, height))
+	draw_texture_rect(tex, rect, false)
 
 func _draw_balloon(balloon: Dictionary) -> void:
 	var at: Vector2 = balloon.pos
 	var radius: float = balloon.radius
-	var color: Color = Rules.BALLOON_COLORS[balloon.kind]
-	draw_polyline(PackedVector2Array([at + Vector2(0, radius), at + Vector2(-3, radius + 9),
-		at + Vector2(4, radius + 16)]), color.darkened(0.24), 1.5, true)
-	draw_circle(at + Vector2(2, 3), radius + 2.5, INK, true, -1, true)
-	draw_circle(at, radius, color, true, -1, true)
-	draw_arc(at, radius - 5, 3.5, 4.8, 12, color.lightened(0.55), 2.4, true)
-	var symbol: String = SYMBOLS[balloon.kind]
-	var font := preload("res://assets/NotoSansTC.ttf")
-	var width := font.get_string_size(symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x
-	draw_string(font, at + Vector2(-width / 2, 8), symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, INK)
+	var tex: Texture2D = TEX_BALLOONS[balloon.kind]
+	var bob := sin(time * 2.2 + at.x * 0.05) * 0.03
+	var width := radius * 2.15 * (1.0 + bob)
+	var height := radius * 2.15 * tex.get_height() / tex.get_width() * (1.0 - bob)
+	var rect := Rect2(at - Vector2(width * 0.5, height * (0.42 + bob)), Vector2(width, height))
+	draw_texture_rect(tex, rect, false)
+	if balloon.kind == 3:
+		var pulse := 0.35 + 0.3 * sin(time * 5.0)
+		draw_arc(at, radius + 7.0, 0, TAU, 40, Color(0.8, 0.55, 1.0, pulse), 2.5, true)

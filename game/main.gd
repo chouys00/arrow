@@ -14,6 +14,9 @@ var acceptance_console := false
 var acceptance_elapsed := 0.0
 var pop_voices: Array[AudioStreamPlayer] = []
 var next_pop_voice := 0
+var sfx: Dictionary = {}
+var bgm_player: AudioStreamPlayer
+var prev_phase := -1
 var feedback_rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -33,9 +36,13 @@ func _ready() -> void:
 	hud.run = run
 	add_child(hud)
 	hud.start_requested.connect(_start)
-	hud.slot_requested.connect(run.select)
-	hud.reward_requested.connect(run.choose)
-	hud.rune_slot_requested.connect(run.equip_rune)
+	hud.gust_requested.connect(func() -> void:
+		if run.gust():
+			_play("gust"))
+	hud.slot_requested.connect(func(slot: int) -> void: _play("click"); run.select(slot))
+	hud.reward_requested.connect(func(option: int) -> void: _play("select"); run.choose(option))
+	hud.rune_slot_requested.connect(func(slot: int) -> void: _play("select"); run.equip_rune(slot))
+	_prepare_sfx()
 	run.changed.connect(hud.refresh)
 	_prepare_pop_audio()
 	run.popped.connect(_on_pop)
@@ -93,6 +100,28 @@ func _start() -> void:
 		voice.stop()
 	run.start(randi())
 
+func _prepare_sfx() -> void:
+	for name in ["draw", "shoot", "pop", "pop_gold", "explosion", "mark", "gust",
+			"clear", "fail", "select", "click"]:
+		var player := AudioStreamPlayer.new()
+		player.stream = load("res://assets/audio/%s.ogg" % name)
+		player.volume_db = -6.0
+		add_child(player)
+		sfx[name] = player
+	bgm_player = AudioStreamPlayer.new()
+	var bgm_stream: AudioStreamOggVorbis = load("res://assets/audio/bgm.ogg")
+	bgm_stream.loop = true
+	bgm_player.stream = bgm_stream
+	bgm_player.volume_db = -18.0
+	add_child(bgm_player)
+	bgm_player.play()
+
+func _play(name: String, pitch := 1.0) -> void:
+	var player: AudioStreamPlayer = sfx.get(name)
+	if player != null:
+		player.pitch_scale = pitch
+		player.play()
+
 func _prepare_pop_audio() -> void:
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
@@ -117,6 +146,11 @@ func _prepare_pop_audio() -> void:
 
 func _on_pop(at: Vector2, kind: int, points: int) -> void:
 	arena.pop(at, kind, points)
+	match kind:
+		1: _play("pop_gold", feedback_rng.randf_range(0.95, 1.08))
+		2: _play("explosion", feedback_rng.randf_range(0.92, 1.05))
+		3: _play("mark", feedback_rng.randf_range(0.95, 1.1))
+		_: _play("pop", feedback_rng.randf_range(0.92, 1.12))
 	hud.launch_coin(arena.get_global_transform_with_canvas() * at)
 	var voice := pop_voices[next_pop_voice]
 	next_pop_voice = (next_pop_voice + 1) % pop_voices.size()
@@ -133,6 +167,13 @@ func _resume() -> void:
 	focused = true
 
 func _physics_process(delta: float) -> void:
+	if run.phase != prev_phase:
+		if prev_phase == Run.Phase.SHOOTING:
+			if run.phase == Run.Phase.REWARD or run.phase == Run.Phase.WON:
+				_play("clear")
+			elif run.phase == Run.Phase.LOST:
+				_play("fail")
+		prev_phase = run.phase
 	if focused and run.phase == Run.Phase.SHOOTING:
 		run.move(Input.get_axis(&"archer_up", &"archer_down"), delta)
 		run.tick(delta)
@@ -142,10 +183,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.is_action_pressed(&"shoot"):
 		var click: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-		if Rules.FIELD.has_point(click):
-			run.fire()
-	if event.is_action_pressed(&"gust"):
-		run.gust()
+		if Rules.FIELD.has_point(click) and run.fire():
+			_play("shoot")
+	if event.is_action_pressed(&"gust") and run.gust():
+		_play("gust")
 	for slot in Rules.ARROWS:
 		if event.is_action_pressed(StringName("slot_%d" % slot)):
 			run.select(slot)
