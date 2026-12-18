@@ -12,12 +12,14 @@ var remaining := 0
 var base_weights := PackedFloat32Array()
 var next_id := 0
 var refill: Dictionary[int, Vector2] = {}
-var spawned_by_kind := [0, 0, 0, 0]
+var spawned_by_kind := [0, 0, 0, 0, 0]
+var speed_factor := 1.0
 var rng: RandomNumberGenerator
 
-func begin(total: int, limit: int, weights: Array[int], random: RandomNumberGenerator) -> void:
+func begin(total: int, limit: int, weights: Array, random: RandomNumberGenerator, speed_scale := 1.0) -> void:
 	active.clear()
-	spawned_by_kind = [0, 0, 0, 0]
+	spawned_by_kind = [0, 0, 0, 0, 0]
+	speed_factor = speed_scale
 	remaining = total
 	base_weights = PackedFloat32Array(weights)
 	refill.clear()
@@ -45,7 +47,7 @@ func _new_balloon(slot: int, x: float) -> Dictionary:
 	remaining -= 1
 	var radius := 29.0 if kind == 2 else 26.0
 	var balloon := {"id": next_id, "kind": kind, "slot": slot, "lane_x": x,
-		"radius": radius, "speed": rng.randf_range(Rules.BALLOON_SPEEDS[kind][0], Rules.BALLOON_SPEEDS[kind][1]),
+		"radius": radius, "speed": rng.randf_range(Rules.BALLOON_SPEEDS[kind][0], Rules.BALLOON_SPEEDS[kind][1]) * speed_factor,
 		"amplitude": rng.randf_range(12.0, 28.0), "period": rng.randf_range(4.0, 7.0),
 		"phase": rng.randf_range(0.0, TAU), "age": 0.0, "entry_delay": 0.0}
 	balloon.pos = Vector2(_drift_x(balloon, 0.0), _entry_y(balloon))
@@ -117,7 +119,7 @@ func gust() -> void:
 		var kind := rng.rand_weighted(effective_weights())
 		balloon.kind = kind
 		balloon.radius = 29.0 if kind == 2 else 26.0
-		balloon.speed = rng.randf_range(Rules.BALLOON_SPEEDS[kind][0], Rules.BALLOON_SPEEDS[kind][1])
+		balloon.speed = rng.randf_range(Rules.BALLOON_SPEEDS[kind][0], Rules.BALLOON_SPEEDS[kind][1]) * speed_factor
 		balloon.lane_x = clampf(float(balloon.lane_x) + rng.randf_range(-60.0, 60.0), 320.0, 1130.0)
 		balloon.pos.x = _drift_x(balloon, balloon.age)
 		balloon.previous_pos = balloon.pos

@@ -3,6 +3,7 @@ extends SceneTree
 const Rules = preload("res://game/rules.gd")
 const Run = preload("res://game/run.gd")
 const Shot = preload("res://game/shot.gd")
+const Cards = preload("res://game/cards.gd")
 
 var failures := 0
 
@@ -16,6 +17,8 @@ func _initialize() -> void:
 	_test_spawn_weights()
 	_test_campaign()
 	_test_twelve_levels()
+	_test_card_pool()
+	_test_abilities()
 	print("Verification failures: ", failures)
 	quit(1 if failures else 0)
 
@@ -79,7 +82,7 @@ func _test_collision_and_chain() -> void:
 		_balloon(1, 3, Vector2(366, 365))
 	])
 	_shoot(run)
-	_check(run.base_score == 55 and run.chain_score == 6 and run.rune_score == 10, "Swept hit and overlapping effects score once")
+	_check(run.base_score == 51 and run.chain_score == 10 and run.rune_score == 10, "Swept hit and overlapping effects score once")
 	_check(run.last_shot == 71 and run.phase == Run.Phase.SHOOTING, "Finish entire chain before transition")
 
 func _test_arrow_body() -> void:
@@ -150,17 +153,28 @@ func _test_rewards() -> void:
 	run.start(71)
 	_check(_only_ball_kinds(run, [0]), "Only normal balloons before the first choice")
 	_clear_level(run)
-	_check(run.level == 0 and run.phase == Run.Phase.REWARD,
+	_check(run.level == 0 and run.phase == Run.Phase.REWARD and run.offers.size() == 3,
 		"Clearing a level opens the three-choice reward")
-	run.choose(1)
-	_check(run.level == 1 and run.phase == Run.Phase.SHOOTING and run.weights == [6, 0, Rules.BALLOON_WEIGHT_STEP, 0],
-		"Reward choice adds one weight step to the chosen kind and advances")
-	_check(_only_ball_kinds(run, [0, 2]), "Explosive choice cannot introduce gold or marked balloons")
+	# 第一抽無已投資流派：只能是氣球卡或中立卡（能力卡前提鎖）
+	for id in run.offers:
+		_check(Cards.by_id(id).rarity in ["balloon", "neutral"],
+			"Ability cards locked before first balloon pick")
+	var blast_index := run.offers.find("balloon_blast")
+	if blast_index >= 0:
+		run.choose(blast_index)
+		_check(run.level == 1 and run.phase == Run.Phase.SHOOTING
+			and run.weights == [6.0, 0.0, 1.0, 0.0, 0.0] and run.picks == [1, 0, 0],
+			"Balloon card adds first weight step and advances")
+		_check(_only_ball_kinds(run, [0, 2]), "Explosive choice cannot introduce other kinds")
+	else:
+		run.choose(0)
 	run.field.active.assign([_balloon(0, 1, Vector2(300, 365))])
 	_shoot(run)
-	_check(run.last_shot == 20, "Unmodified arrow does not get the rune bonus")
+	_check(run.last_shot == 20, "Gold balloon scores 2 without rune bonus")
 	run.start(71)
-	_check(run.slot_runes.count(-1) == 5 and _only_ball_kinds(run, [0]), "Restart clears unlocks and equipment")
+	_check(run.slot_runes.count(-1) == 6 and _only_ball_kinds(run, [0])
+		and run.picks == [0, 0, 0] and run.owned.is_empty(),
+		"Restart clears unlocks and equipment")
 
 func _only_ball_kinds(run: Run, allowed: Array[int]) -> bool:
 	for kind in run.field.base_weights.size():
@@ -172,13 +186,13 @@ func _test_spawn_weights() -> void:
 	var run := Run.new()
 	run.start(71)
 	run.field.active.clear()
-	run.field.base_weights = PackedFloat32Array([6, 1, 0, 0])
+	run.field.base_weights = PackedFloat32Array([6, 1, 0, 0, 0])
 	run.field.active.assign([
 		_balloon(100, 0, Vector2.ZERO), _balloon(101, 0, Vector2.ZERO),
 		_balloon(102, 1, Vector2.ZERO)])
-	_check(run.field.effective_weights() == PackedFloat32Array([6, 1, 0, 0]),
+	_check(run.field.effective_weights() == PackedFloat32Array([6, 1, 0, 0, 0]),
 		"Spawn weights follow base weights; locked kinds stay zero")
-	_check(run.weights == [6, 0, 0, 0], "Effective weights do not mutate reward weights")
+	_check(run.weights == [6.0, 0.0, 0.0, 0.0, 0.0], "Effective weights do not mutate reward weights")
 	var gold_draws := 0
 	for draw in 4000:
 		run.field.active.assign([
@@ -192,7 +206,7 @@ func _test_spawn_weights() -> void:
 	# 相同亂數狀態、不同補位前的球池：確保補位當下抽選，沒有預抽種類。
 	for kind in [1, 3]:
 		run.field.active.clear()
-		run.field.base_weights = PackedFloat32Array([0, 0, 0, 0])
+		run.field.base_weights = PackedFloat32Array([0, 0, 0, 0, 0])
 		run.field.base_weights[kind] = 1
 		run.field.remaining = 1
 		run.field.refill[0] = Vector2(320.0, 0.005)
@@ -244,9 +258,245 @@ func _test_twelve_levels() -> void:
 			"Clearing opens the reward choice")
 		while run.phase == Run.Phase.REWARD:
 			run.choose(level % 3)
-	_check(run.slot_runes.count(-1) == 5, "No rune equipment in the demo campaign")
+	_check(run.slot_runes.count(-1) == 6, "No rune equipment in the demo campaign")
 	run.start(7)
-	_check(run.level == 0 and run.results.is_empty() and run.slot_runes.count(-1) == 5, "Restart after twelve-level victory resets progression")
+	_check(run.level == 0 and run.results.is_empty() and run.slot_runes.count(-1) == 6 and run.owned.is_empty(), "Restart after twelve-level victory resets progression")
+
+func _test_card_pool() -> void:
+	_check(Cards.CARDS.size() == 29, "Pool has 29 cards (3 balloon + 18 ability + 8 neutral)")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	# 前提鎖：未投資時能力卡不進池；投資爆破後爆破能力進池、其他流派不進
+	var pool := Cards.eligible([0, 0, 0], {})
+	_check(pool.all(func(c: Dictionary) -> bool: return c.rarity in ["balloon", "neutral"]),
+		"No ability cards before any investment")
+	pool = Cards.eligible([1, 0, 0], {})
+	_check(pool.any(func(c: Dictionary) -> bool: return c.id == "jump_blast")
+		and not pool.any(func(c: Dictionary) -> bool: return c.id == "mark_chain"),
+		"Ability cards unlock only for invested archetype")
+	# 保底組成：至少 1 張已投資流派＋至少 1 張其他來源（大量抽樣）
+	for trial in 300:
+		var offers := Cards.draw_offers(rng, [2, 0, 0], {}, 5, false)
+		_check(offers.size() == 3, "Always three offers")
+		var archs := offers.map(func(id: String) -> int: return Cards.by_id(id).arch)
+		_check(archs.has(0), "Guaranteed invested archetype card")
+		_check(archs.any(func(a: int) -> bool: return a != 0),
+			"Guaranteed other-source card")
+		if failures > 0:
+			break
+	# 風勢額外三選一保證稀有
+	for trial in 100:
+		var offers := Cards.draw_offers(rng, [1, 1, 0], {}, 6, true)
+		_check(offers.any(func(id: String) -> bool:
+			return Cards.by_id(id).rarity == "rare"), "Wind reward guarantees a rare")
+		if failures > 0:
+			break
+	# 氣球卡遞減與上限 5 次
+	var run := Run.new()
+	run.start(3)
+	for i in 6:
+		run.apply_card("balloon_blast")
+	_check(run.picks[0] == 5 and is_equal_approx(run.weights[2], 2.8),
+		"Balloon picks cap at 5 with diminishing weights")
+	# 金球袋與代價卡權重
+	run.apply_card("gold_bag")
+	_check(is_equal_approx(run.weights[1], 1.0), "Gold bag adds low gold weight")
+	run.apply_card("unstable")
+	_check(is_equal_approx(run.spawn_weights()[2], 5.6), "Unstable doubles blast spawn")
+	# 中立卡數值
+	run.apply_card("quiver_up")
+	run.apply_card("gust_up")
+	_check(run.arrow_count() == 6 and run.gust_cap() == 3, "Quiver and gust cap neutrals")
+	# 重抽
+	run.start(5)
+	run.apply_card("reroll")
+	_clear_level(run)
+	_check(run.rerolls_left == 1 and run.reroll() and run.rerolls_left == 0
+		and not run.reroll() and run.offers.size() == 3, "Reroll once per reward")
+
+func _setup_run(cards: Array, kinds_weights: Array) -> Run:
+	var run := Run.new()
+	run.start(11)
+	run.debug_set_build([1, 1, 1], cards, kinds_weights)
+	run.field.remaining = 0
+	return run
+
+func _test_abilities() -> void:
+	# 跳爆：範圍減半＋隨機引爆 2 顆
+	var run := _setup_run(["jump_blast"], [6, 0, 1, 0, 0])
+	run.field.active.assign([
+		_balloon(1, 2, Vector2(400, 365)), _balloon(2, 0, Vector2(520, 300)),
+		_balloon(3, 0, Vector2(900, 300)), _balloon(4, 0, Vector2(950, 430)),
+		_balloon(5, 0, Vector2(1000, 365))])
+	_shoot(run)
+	_check(run.field.active.size() == 2, "Jump blast: small radius plus 2 random detonations")
+	# 火區：爆炸後火區燒破進入的球給 0.5
+	run = _setup_run(["fire_zone"], [6, 0, 1, 0, 0])
+	run.field.active.assign([_balloon(1, 2, Vector2(400, 365))])
+	run.fire()
+	for frame in 200:
+		run.tick(1.0 / 60.0)
+		if not run.fire_zones.is_empty():
+			break
+	_check(run.fire_zones.size() == 1, "Fire zone created on explosion")
+	run.field.active.append(_balloon(9, 0, Vector2(430, 365)))
+	var before := run.live_score()
+	run.tick(1.0 / 60.0)
+	_check(run.live_score() == before + 7, "Fire zone burns for 0.7 points")
+	for frame in 600:
+		run.tick(1.0 / 60.0)
+		if run.shots.is_empty():
+			break
+	# 磁吸引爆：範圍外最近 2 顆被吸進中心不破
+	run = _setup_run(["magnet_blast"], [6, 0, 1, 0, 0])
+	var far_a := _balloon(2, 0, Vector2(700, 250))
+	var far_b := _balloon(3, 0, Vector2(760, 480))
+	run.field.active.assign([_balloon(1, 2, Vector2(400, 365)), far_a, far_b])
+	_shoot(run)
+	_check(run.field.active.size() == 2 and far_a.pos.x < 600.0 and far_b.pos.x < 620.0,
+		"Magnet pulls nearest 2 outside blast toward center")
+	# 核爆：每關第一顆範圍 x2.2
+	run = _setup_run(["nuclear"], [6, 0, 1, 0, 0])
+	run.field.active.assign([
+		_balloon(1, 2, Vector2(400, 365)), _balloon(2, 0, Vector2(750, 365)),
+		_balloon(3, 2, Vector2(500, 200)), _balloon(4, 0, Vector2(800, 200))])
+	_shoot(run, 365.0)
+	_check(run.field.active.size() == 1 and run.nuclear_count == 1,
+		"Nuclear first blast x2.2 radius, rest x1.15")
+	# 不穩定火藥：爆裂球 0 分
+	run = _setup_run(["unstable"], [6, 0, 1, 0, 0])
+	run.field.active.assign([_balloon(1, 2, Vector2(400, 365)),
+		_balloon(2, 0, Vector2(450, 365))])
+	_shoot(run)
+	_check(run.last_shot == 18, "Unstable blast balloon scores 0.8, victim scores")
+	# 標記連鎖：射破標記連鎖另一顆標記
+	run = _setup_run(["mark_chain"], [6, 0, 0, 1, 0])
+	run.field.active.assign([_balloon(1, 3, Vector2(400, 365)),
+		_balloon(2, 3, Vector2(900, 250)), _balloon(3, 3, Vector2(950, 480))])
+	_shoot(run)
+	_check(run.field.active.size() == 1 and run.last_shot == 15 + 8 + 5,
+		"Mark chain pops one other marked balloon with bonus")
+	# 餘標：下一箭前 2 顆吃 +0.3
+	run = _setup_run(["residual_mark"], [6, 0, 0, 1, 0])
+	run.field.active.assign([_balloon(1, 3, Vector2(400, 365)),
+		_balloon(9, 0, Vector2(1000, 200))])
+	_shoot(run)
+	run.field.active.assign([_balloon(2, 0, Vector2(400, 365)),
+		_balloon(3, 0, Vector2(500, 365)), _balloon(4, 0, Vector2(600, 365)),
+		_balloon(9, 0, Vector2(1000, 200))])
+	_shoot(run)
+	_check(run.last_shot == 40, "Residual mark covers next arrow first 2")
+	# 密度獎勵：同箭 6 顆每顆 +0.2
+	run = _setup_run(["density_reward"], [6, 0, 0, 1, 0])
+	var line: Array[Dictionary] = []
+	for i in 6:
+		line.append(_balloon(i + 1, 0, Vector2(360 + i * 110, 365)))
+	run.field.active.assign(line)
+	_shoot(run)
+	_check(run.last_shot == 60 + 12, "Density reward at 6 hits")
+	# 獵手節奏：2 秒內第二箭標記加成翻倍
+	run = _setup_run(["hunter_rhythm"], [6, 0, 0, 1, 0])
+	run.field.active.assign([_balloon(1, 0, Vector2(300, 571))])
+	run.archer_y = 571.0
+	run.fire()
+	run.tick(1.0)
+	run.archer_y = 365.0
+	run.field.active.assign([_balloon(2, 3, Vector2(400, 365)),
+		_balloon(3, 0, Vector2(520, 365))])
+	_check(run.fire(), "Hunter second arrow fires within window")
+	for frame in 600:
+		run.tick(1.0 / 60.0)
+		if run.shots.is_empty():
+			break
+	_check(run.last_shot == 15 + 10 + 10, "Hunter rhythm doubles mark bonus")
+	# 乘法標記：後續每顆 x1.15 疊乘
+	run = _setup_run(["mult_mark"], [6, 0, 0, 1, 0])
+	run.field.active.assign([_balloon(1, 3, Vector2(360, 365)),
+		_balloon(2, 0, Vector2(470, 365)), _balloon(3, 0, Vector2(580, 365)),
+		_balloon(4, 0, Vector2(690, 365))])
+	_shoot(run)
+	# 15 + (10+3) + (10+7) + (10+13)
+	_check(run.last_shot == 68, "Multiplicative mark compounds x1.32")
+	# 專注獵手：標記 x2、普通 -0.3
+	run = _setup_run(["focused_hunter"], [6, 0, 0, 1, 0])
+	run.field.active.assign([_balloon(1, 3, Vector2(400, 365)),
+		_balloon(2, 0, Vector2(520, 365))])
+	_shoot(run)
+	_check(run.last_shot == 30 + 8 + 5, "Focused hunter doubles marked, normal -0.2")
+	# 迴風偏折＋折點獎勵＋影箭
+	run = _setup_run(["fold_reward", "shadow_arrow"], [6, 0, 0, 0, 1])
+	run.field.active.assign([_balloon(1, 4, Vector2(400, 365))])
+	run.fire()
+	var saw_shadow := false
+	var saw_fold := false
+	for frame in 600:
+		run.tick(1.0 / 60.0)
+		for shot in run.shots:
+			saw_shadow = saw_shadow or shot.shadow
+			saw_fold = saw_fold or shot.folds > 0
+		if run.shots.is_empty():
+			break
+	_check(saw_fold and saw_shadow, "Wind balloon folds arrow and spawns shadow")
+	# 彈跳：偏折向上碰頂反彈
+	run = _setup_run(["bounce"], [6, 0, 0, 0, 1])
+	run.field.active.assign([_balloon(1, 4, Vector2(400, 300))])
+	run.archer_y = 300.0
+	run.fire()
+	var bounced := false
+	for frame in 900:
+		run.tick(1.0 / 60.0)
+		for shot in run.shots:
+			bounced = bounced or shot.bounced
+		if run.shots.is_empty():
+			break
+	_check(bounced, "Bounce reflects arrow at boundary")
+	# 無限迴風：偏折不限＋每次 +0.2；一般上限 2 次
+	run = _setup_run(["infinite_wind"], [6, 0, 0, 0, 1])
+	run.field.active.assign([_balloon(1, 4, Vector2(360, 500)),
+		_balloon(2, 4, Vector2(520, 430)), _balloon(3, 4, Vector2(680, 320))])
+	_shoot(run, 500.0)
+	_check(run.last_shot >= 48 + 27, "Infinite wind folds 3 times with +0.9 each")
+	# 順風：偏折後加速＋風勢時間 -1
+	run = _setup_run(["tailwind"], [6, 0, 0, 0, 1])
+	run.field.active.assign([_balloon(1, 4, Vector2(400, 365))])
+	run.fire()
+	for frame in 300:
+		run.tick(1.0 / 60.0)
+		if run.wind_time_bonus > 0.0:
+			break
+	_check(run.wind_time_bonus == 1.0, "Tailwind grants wind time bonus")
+	for frame in 600:
+		run.tick(1.0 / 60.0)
+		if run.shots.is_empty():
+			break
+	# 狂風：出現率 x2（spawn_weights）
+	run = _setup_run(["gale"], [6, 0, 0, 0, 1])
+	_check(is_equal_approx(run.spawn_weights()[4], 2.0), "Gale doubles wind spawn")
+	# 連鎖獎勵：兩層連鎖 +0.4
+	run = _setup_run(["chain_reward"], [6, 0, 1, 0, 0])
+	run.field.active.assign([_balloon(1, 2, Vector2(360, 365)),
+		_balloon(2, 2, Vector2(470, 365)), _balloon(3, 0, Vector2(580, 365))])
+	_shoot(run)
+	_check(run.last_shot == 26 + 10, "Chain reward per extra layer")
+	# 穩手/慢球場/風勢護符/餘分結轉
+	run = _setup_run(["steady_hand", "slow_field", "wind_charm", "carryover"],
+		[6, 0, 0, 0, 0])
+	run.fire()
+	_check(run.shots[0].margin == 6.0, "Steady hand widens hit margin")
+	for frame in 600:
+		run.tick(1.0 / 60.0)
+		if run.shots.is_empty():
+			break
+	_check(run.field.speed_factor == 0.9, "Slow field reduces balloon speed")
+	run.score = Rules.GOALS[0] + 100
+	run.goal_time = 10.0
+	_check(is_equal_approx(run.current_wind_gain(), 12.0), "Wind charm +20% gain")
+	run.quiver.fill(-1)
+	run._finish_volley()
+	_check(run.carry_pending == 30, "Carryover keeps 30% of excess")
+	run.choose(0)
+	_check(run.score == 30, "Carryover applies to next level")
+
 
 func _shoot(run: Run, y: float = 365.0) -> void:
 

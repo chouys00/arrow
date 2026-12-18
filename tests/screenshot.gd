@@ -1,0 +1,81 @@
+extends SceneTree
+## 截圖驗證：xvfb-run godot --rendering-method gl_compatibility --audio-driver Dummy
+##   --script tests/screenshot.gd -- --out ~/workspace/2026-12-17-windstring-art/screenshots
+
+var out_dir := "/tmp"
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	for i in args.size() - 1:
+		if args[i] == "--out":
+			out_dir = args[i + 1]
+	call_deferred(&"_run")
+
+func _save(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	image.save_png(out_dir + "/" + name)
+	print("saved ", name)
+
+func _run() -> void:
+	var game = load("res://main.tscn").instantiate()
+	root.add_child(game)
+	await create_timer(0.3).timeout
+	# 10: HUD（爆破 build 進行中，箭飛行）
+	game.run.start(42)
+	game.run.level = 5
+	game.run.debug_set_build([2, 1, 1], ["jump_blast", "fire_zone", "mark_chain"],
+		[6.0, 0.0, 1.7, 1.0, 1.0])
+	game.hud.refresh()
+	await create_timer(3.2).timeout
+	game.run.archer_y = 430.0
+	game.run.fire()
+	await create_timer(0.9).timeout
+	await _save("10-hud.png")
+	# 11: 三選一卡片（稀有/普通/代價三流派）
+	game.run.start(7)
+	game.run.level = 6
+	game.run.debug_set_build([2, 2, 2], ["jump_blast", "mark_chain"], [6.0, 0.0, 1.7, 1.7, 1.7])
+	game.run.score = 265
+	game.run.results.assign([120, 160, 210, 220, 240, 260])
+	game.run.phase = game.run.Phase.REWARD
+	game.run.offers.assign(["nuclear", "shadow_arrow", "focused_hunter"])
+	game.run.offer_is_wind = false
+	game.run.rerolls_left = 1
+	game.hud.refresh()
+	await create_timer(1.8).timeout
+	await _save("11-cards.png")
+	# 12: 結算（通關十二關）
+	game.run.start(9)
+	game.run.level = 11
+	game.run.score = 345
+	game.run.base_score = 300
+	game.run.chain_score = 45
+	game.run.results.assign([125, 158, 205, 218, 231, 247, 259, 268, 285, 304, 318, 345])
+	game.run.phase = game.run.Phase.WON
+	game.hud.refresh()
+	await create_timer(2.6).timeout
+	await _save("12-won.png")
+	# 13: 迴風偏折＋影箭
+	game.run.start(13)
+	game.run.level = 4
+	game.run.debug_set_build([0, 0, 3], ["shadow_arrow", "fold_reward", "bounce"],
+		[6.0, 0.0, 0.0, 0.0, 2.2])
+	game.hud.refresh()
+	await create_timer(3.0).timeout
+	# 找一顆迴風球瞄準
+	var target_y := 430.0
+	for balloon in game.run.field.active:
+		if balloon.kind == 4 and balloon.pos.y > 250 and balloon.pos.y < 560:
+			target_y = balloon.pos.y - balloon.speed * (balloon.pos.x - 187.0) / 180.0
+			break
+	game.run.archer_y = clampf(target_y, 200.0, 560.0)
+	game.run.fire()
+	await create_timer(2.2).timeout
+	await _save("13-wind-fold.png")
+	# 14: 主畫面（開始）
+	game.run.phase = game.run.Phase.READY
+	game.hud.refresh()
+	await create_timer(0.6).timeout
+	await _save("14-title.png")
+	quit(0)

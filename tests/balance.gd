@@ -13,7 +13,7 @@ var fixed_aim := -1.0
 var random_aim := false
 
 func _initialize() -> void:
-	var weights: Array[int] = [6, 0, 0, 0]
+	var weights: Array = [6.0, 0.0, 0.0, 0.0, 0.0]
 	var seeds := 100
 	var seed_start := 1
 	var levels: Array[int] = [0, 1, 2, 3, 4, 5]
@@ -23,7 +23,7 @@ func _initialize() -> void:
 			"--weights":
 				weights.clear()
 				for part in args[i + 1].split(","):
-					weights.append(part.to_int())
+					weights.append(part.to_float())
 			"--wait": max_wait = args[i + 1].to_float()
 			"--aim-error": aim_error = args[i + 1].to_float()
 			"--fixed-aim": fixed_aim = args[i + 1].to_float()
@@ -37,8 +37,8 @@ func _initialize() -> void:
 	for level in levels:
 		var totals: Array[int] = []
 		var per_arrow: Array[int] = []
-		var popped := [0, 0, 0, 0]
-		var spawned := [0, 0, 0, 0]
+		var popped := [0, 0, 0, 0, 0]
+		var spawned := [0, 0, 0, 0, 0]
 		var waits := 0.0
 		var clear_times: Array[float] = []
 		var shots := 0
@@ -92,7 +92,7 @@ func _initialize() -> void:
 			for value in per_arrow.slice(per_arrow.size() - shots_in_run):
 				total += value
 			totals.append(total)
-			for kind in 4:
+			for kind in 5:
 				spawned[kind] += run.field.spawned_by_kind[kind]
 		print(JSON.stringify({
 			"level": level + 1, "weights": weights, "wait": max_wait,

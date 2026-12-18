@@ -11,6 +11,7 @@ const TEX_BALLOONS := [
 	preload("res://assets/art/balloon_gold.png"),
 	preload("res://assets/art/balloon_explosive.png"),
 	preload("res://assets/art/balloon_marked.png"),
+	preload("res://assets/art/balloon_wind.png"),
 ]
 const TEX_IDLE := preload("res://assets/art/archer_idle.png")
 const TEX_DRAW := preload("res://assets/art/archer_draw.png")
@@ -20,6 +21,8 @@ const TEX_EXPLOSION := preload("res://assets/art/fx_explosion.png")
 const TEX_POP := preload("res://assets/art/fx_pop.png")
 const TEX_MARK := preload("res://assets/art/fx_mark.png")
 const TEX_GUST := preload("res://assets/art/fx_gust.png")
+const TEX_WIND := preload("res://assets/art/fx_wind.png")
+const FONT := preload("res://assets/jf-openhuninn.ttf")
 
 var run: Run
 var effects: Array[Dictionary] = []
@@ -30,6 +33,11 @@ var prev_gust := -1
 var time := 0.0
 var shake_timer := 0.0
 var hitstop_until_msec := 0
+
+func fx(at: Vector2, kind: String) -> void:
+	# 偏折/彈跳特效（kind 4=迴風漩渦、5=彈跳風痕，不顯示分數）
+	effects.append({"pos": at, "kind": 4 if kind == "fold" else 5,
+		"color": Color("#35c4e8"), "points": 0, "age": 0.0})
 
 func pop(at: Vector2, kind: int, points: int) -> void:
 	effects.append({"pos": at, "kind": kind, "color": Rules.BALLOON_COLORS[kind],
@@ -84,11 +92,22 @@ func _draw() -> void:
 		if Rules.balloon_visible(balloon) or (balloon.pos.y < field.position.y
 				and balloon.pos.y + balloon.radius + 16.0 > field.position.y):
 			_draw_balloon(balloon)
+	for zone in run.fire_zones:
+		var flicker := 0.75 + 0.25 * sin(time * 18.0 + zone.pos.x)
+		draw_circle(zone.pos, 120.0, Color(1.0, 0.45, 0.15, 0.20 * flicker))
+		draw_arc(zone.pos, 120.0, 0, TAU, 48, Color(1.0, 0.6, 0.25, 0.55 * flicker), 3.0, true)
+		draw_texture_rect(TEX_EXPLOSION, Rect2(zone.pos - Vector2(70, 70), Vector2(140, 140)),
+			false, Color(1, 1, 1, 0.35 * flicker))
 	for shot in run.shots:
 		var tip: Vector2 = shot.position
 		var size := Vector2(76, 25)
-		draw_texture_rect(TEX_ARROW, Rect2(tip - Vector2(size.x, size.y * 0.5), size), false)
-		draw_line(tip - Vector2(76, 0), tip - Vector2(120, 0), Color(0.7, 0.9, 1, 0.35), 2.0, true)
+		var dir: Vector2 = shot.velocity.normalized()
+		draw_line(tip - dir * 76.0, tip - dir * 120.0,
+			Color(0.4, 0.9, 1, 0.5) if shot.shadow else Color(0.7, 0.9, 1, 0.35), 2.0, true)
+		draw_set_transform(tip, shot.velocity.angle(), Vector2.ONE)
+		draw_texture_rect(TEX_ARROW, Rect2(-Vector2(size.x, size.y * 0.5), size), false,
+			Color(0.55, 0.95, 1.0, 0.55) if shot.shadow else Color.WHITE)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if gust_timer > 0.0:
 		var t := 1.0 - gust_timer / 0.7
 		for row in 3:
@@ -117,6 +136,12 @@ func _draw_effect(effect: Dictionary) -> void:
 	elif kind == 3:
 		tex = TEX_MARK
 		base = 120.0
+	elif kind == 4:
+		tex = TEX_WIND
+		base = 130.0
+	elif kind == 5:
+		tex = TEX_GUST
+		base = 110.0
 	# 破裂縮放彈跳：先脹大再回彈（squash & stretch）
 	var bounce := 1.0 + 0.4 * sin(minf(age / 0.28, 1.0) * PI) * (1.0 - age / 0.8)
 	var grow := base * (0.55 + age * 1.15) * bounce
@@ -131,9 +156,10 @@ func _draw_effect(effect: Dictionary) -> void:
 	# 分數浮字彈跳：字級先放大回彈，位置帶輕微弧線
 	var font_size := roundi(26.0 * (1.0 + 0.55 * exp(-age * 7.0) * cos(age * 18.0)))
 	var sway := sin(age * 9.0) * 4.0 * (1.0 - age / 0.8)
-	draw_string(ThemeDB.fallback_font, pos + Vector2(-15 + sway, -34 - age * 56),
-		"+" + Rules.score_text(effect.points), HORIZONTAL_ALIGNMENT_LEFT, -1,
-		maxi(font_size, 18), color)
+	if effect.points > 0:
+		draw_string(FONT, pos + Vector2(-15 + sway, -34 - age * 56),
+			"+" + Rules.score_text(effect.points), HORIZONTAL_ALIGNMENT_LEFT, -1,
+			maxi(font_size, 18), color)
 
 func _draw_archer(at: Vector2) -> void:
 	var tex: Texture2D = TEX_IDLE
@@ -158,3 +184,7 @@ func _draw_balloon(balloon: Dictionary) -> void:
 	if balloon.kind == 3:
 		var pulse := 0.35 + 0.3 * sin(time * 5.0)
 		draw_arc(at, radius + 7.0, 0, TAU, 40, Color(0.8, 0.55, 1.0, pulse), 2.5, true)
+	elif balloon.kind == 4:
+		var pulse := 0.35 + 0.3 * sin(time * 6.0)
+		draw_arc(at, radius + 7.0, time * 2.0, time * 2.0 + TAU * 0.75, 40,
+			Color(0.3, 0.85, 1.0, pulse), 3.0, true)

@@ -25,7 +25,7 @@ func _ready() -> void:
 	_bind_key(&"archer_down", KEY_S)
 	_bind_key(&"archer_down", KEY_DOWN)
 	_bind_key(&"gust", KEY_G)
-	for slot in Rules.ARROWS:
+	for slot in Rules.ARROWS + 1:
 		_bind_key(StringName("slot_%d" % slot), KEY_1 + slot)
 	InputMap.add_action(&"shoot")
 	var click := InputEventMouseButton.new()
@@ -42,10 +42,16 @@ func _ready() -> void:
 	hud.slot_requested.connect(func(slot: int) -> void: _play("click"); run.select(slot))
 	hud.reward_requested.connect(func(option: int) -> void: _play("select"); run.choose(option))
 	hud.rune_slot_requested.connect(func(slot: int) -> void: _play("select"); run.equip_rune(slot))
+	hud.reroll_requested.connect(func() -> void:
+		if run.reroll():
+			_play("gust"))
 	_prepare_sfx()
 	run.changed.connect(hud.refresh)
 	_prepare_pop_audio()
 	run.popped.connect(_on_pop)
+	run.fx.connect(func(at: Vector2, kind: String) -> void:
+		arena.fx(at, kind)
+		_play("wind", feedback_rng.randf_range(0.95, 1.1)))
 	get_window().focus_exited.connect(_suspend)
 	get_window().focus_entered.connect(_resume)
 	hud.refresh()
@@ -101,7 +107,7 @@ func _start() -> void:
 	run.start(randi())
 
 func _prepare_sfx() -> void:
-	for name in ["draw", "shoot", "pop", "pop_gold", "explosion", "mark", "gust",
+	for name in ["draw", "shoot", "pop", "pop_gold", "explosion", "mark", "gust", "wind",
 			"clear", "fail", "select", "click"]:
 		var player := AudioStreamPlayer.new()
 		player.stream = load("res://assets/audio/%s.ogg" % name)
@@ -150,6 +156,7 @@ func _on_pop(at: Vector2, kind: int, points: int) -> void:
 		1: _play("pop_gold", feedback_rng.randf_range(0.95, 1.08))
 		2: _play("explosion", feedback_rng.randf_range(0.92, 1.05))
 		3: _play("mark", feedback_rng.randf_range(0.95, 1.1))
+		4: _play("wind", feedback_rng.randf_range(0.95, 1.1))
 		_: _play("pop", feedback_rng.randf_range(0.92, 1.12))
 	hud.launch_coin(arena.get_global_transform_with_canvas() * at)
 	var voice := pop_voices[next_pop_voice]
@@ -187,6 +194,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_play("shoot")
 	if event.is_action_pressed(&"gust") and run.gust():
 		_play("gust")
-	for slot in Rules.ARROWS:
+	for slot in Rules.ARROWS + 1:
 		if event.is_action_pressed(StringName("slot_%d" % slot)):
 			run.select(slot)

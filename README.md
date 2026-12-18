@@ -1,8 +1,8 @@
 # 風弦 Windstring
 
-夜間靶場的單人射擊構築 Demo，一輪十二關。每關五支箭，門檻依序為 12／15／20／21／22／24／25／26／28／30／31／32 分。過關三選一（金球／爆破／標記）已啟用，箭矢符文仍關閉。第 12 關達標直接結算。
+夜間靶場的單人射擊構築 Demo，一輪十二關。每關五支箭，門檻依序為 12／15／20／21／22／24／25／26／28／30／31／32 分。過關三選一為混合卡池（29 張）：三流派（爆破／標記／迴風）氣球卡＋每流派 6 張能力卡（普通／連動／稀有／代價）＋8 張中立卡，金球降為中立卡「金球袋」。能力卡有前提鎖與權重傾斜，風勢滿格額外三選一保證稀有。箭矢符文仍關閉。第 12 關達標直接結算。線上版：https://chouys00.github.io/arrow/
 
-三選一重新啟用時，球種在開場及補位當下依基礎權重抽選：普通球權重 6，特殊球每選一次加 1（第一次約占 14%），不再依在場同種球數打折。
+球種在開場及補位當下依基礎權重抽選：普通球權重 6，氣球卡依序加 1／0.7／0.5／0.35／0.25（首選約占 14%，單流派上限 5 次），不再依在場同種球數打折。卡池設計與模擬係數見 [卡池設計](docs/CARD_POOL_DESIGN.md)，模擬工具為 `tests/sim.gd`。
 
 目前狀態、已驗證項目與下一步以 [下一步交接](docs/NEXT_TASK_HANDOFF.md) 為準；本頁下方驗收紀錄多為歷史版本，不代表目前結論。
 
@@ -10,8 +10,8 @@
 
 - **Windows**　執行 `build/windows/Windstring.exe`。`build/` 不納入 Git；若本機沒有產物，先依下方「重建」匯出。
 - **Chrome**　從專案目錄執行 `python -m http.server 8765 --bind 127.0.0.1 --directory build/web`，再開啟 [本機試玩頁](http://127.0.0.1:8765/)。
-- **操作**　W／S 或 ↑／↓ 上下移動，在靶場內按左鍵向右平射。按 1–5 或點下方箭筒選箭。Enter 可按下已聚焦的選項。
-- **射擊提示**　箭會穿過沿途的氣球，飛到靶場右緣約需 5.7 秒。先移到氣球將經過的高度，抓準時機讓一箭連中 3～4 顆。兩次射擊至少間隔 1 秒，可以有多支箭同時在場。金球 2 分、標記球 1.5 分。爆裂球會引爆附近的球，標記球讓同一箭後續破裂的球各多 0.3 分。
+- **操作**　W／S 或 ↑／↓ 上下移動，在靶場內按左鍵向右平射。按 1–6 或點下方箭筒選箭。Enter 可按下已聚焦的選項。
+- **射擊提示**　箭會穿過沿途的氣球，飛到靶場右緣約需 5.7 秒。先移到氣球將經過的高度，抓準時機讓一箭連中 3～4 顆。兩次射擊至少間隔 1 秒，可以有多支箭同時在場。金球 2 分、標記球 1.5 分、迴風球 1.6 分、爆裂球 0.8 分。爆裂球會引爆半徑 118px 內的球，標記球讓同一箭後續破裂的球各多 0.5 分，迴風球讓箭向上偏折。
 
 ## 重建
 
@@ -24,8 +24,8 @@ godot --headless --path . --script res://tests/verify.gd
 godot --headless --path . --script res://tests/verify_scene.gd
 godot --headless --path . --export-release "Windows Desktop" build/windows/Windstring.exe
 godot --headless --path . --export-release Web build/web/index.html
-Copy-Item assets/OFL.txt,assets/Godot-LICENSE.txt,assets/Godot-COPYRIGHT.txt build/windows/
-Copy-Item assets/OFL.txt,assets/Godot-LICENSE.txt,assets/Godot-COPYRIGHT.txt build/web/
+Copy-Item assets/jf-openhuninn-LICENSE.txt,assets/Godot-LICENSE.txt,assets/Godot-COPYRIGHT.txt build/windows/
+Copy-Item assets/jf-openhuninn-LICENSE.txt,assets/Godot-LICENSE.txt,assets/Godot-COPYRIGHT.txt build/web/
 ```
 
 編輯器試玩可開啟 `project.godot` 後按 F6 執行 `main.tscn`，或按 F5 執行專案。需要重現同一場次時，執行 `godot --path . -- --seed 1`。
@@ -53,7 +53,7 @@ Copy-Item assets/OFL.txt,assets/Godot-LICENSE.txt,assets/Godot-COPYRIGHT.txt bui
 - 新版 Chrome 匯出版以鍵鼠自動操作固定場次，第三關 80／80 分、總分 170。另驗證五箭落空、勝敗後重開、按住移動鍵切出分頁再返回，以及縮放後選箭並命中。已檢查 960×540 與 844×390 的靶場和獎勵畫面。
 - 新版 Windows 執行檔以 960×540 和 OpenGL 正常啟動。Godot 場景測試通過勝敗、重開和模擬焦點切換。Windows 匯出版的實際視窗操作，以及三位首次接觸的玩家試玩，仍待驗收。
 
-字型採用 Noto Sans TC，授權見 `assets/OFL.txt`。
+字型採用 jf open 粉圓（subset：遊戲用字＋Big5 常用字），授權見 `assets/jf-openhuninn-LICENSE.txt`。素材與字體以 `.b64` 文字檔存放，建置前先執行 `sh tools/decode_assets.sh` 解碼。
 
 ## 自主驗收工具
 

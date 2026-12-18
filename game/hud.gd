@@ -2,19 +2,47 @@ extends CanvasLayer
 
 const Rules = preload("res://game/rules.gd")
 const Run = preload("res://game/run.gd")
-const CREAM := Color("#f3e3ba")
+const Cards = preload("res://game/cards.gd")
+# --- 設計系統：固定色票（深藍底＋流派色＋金色強調）、8px 間距、圓角 12 ---
+const INK := Color("#0a1628")
+const PANEL := Color(0.06, 0.13, 0.24, 0.78) # 半透明面板
+const PANEL_SOLID := Color("#10233f")
+const PANEL_LIGHT := Color("#1a3a66")
+const BORDER := Color("#2e5a86")
+const CREAM := Color("#f7ead0")
 const MUTED := Color("#9fc3e8")
 const AMBER := Color("#f5c56c")
+const DANGER := Color("#ff5a5a")
+const SUCCESS := Color("#6fe3a5")
 const COIN_FLIGHT := 0.45
 const SCORE_FLASH := 0.18
-const BALL_SYMBOLS := ["◆", "×", "+"]
-const BALL_EFFECTS := ["每顆 2 分", "炸開附近氣球", "每顆 1.5 分，同一箭後續破球多 0.3 分"]
+const ARCH_ICONS := [
+	preload("res://assets/art/balloon_explosive.png"),
+	preload("res://assets/art/balloon_marked.png"),
+	preload("res://assets/art/balloon_wind.png"),
+]
+const ARCH_FX_ICONS := [
+	preload("res://assets/art/fx_explosion.png"),
+	preload("res://assets/art/fx_mark.png"),
+	preload("res://assets/art/fx_wind.png"),
+]
+const NEUTRAL_ICONS := {
+	"quiver_up": preload("res://assets/art/icon_bow.png"),
+	"gust_up": preload("res://assets/art/fx_gust.png"),
+	"reroll": preload("res://assets/art/icon_wind.png"),
+	"gold_bag": preload("res://assets/art/balloon_gold.png"),
+	"wind_charm": preload("res://assets/art/icon_wind.png"),
+	"steady_hand": preload("res://assets/art/icon_bow.png"),
+	"slow_field": preload("res://assets/art/fx_gust.png"),
+	"carryover": preload("res://assets/art/icon_coin.png"),
+}
 
 signal start_requested
 signal gust_requested
 signal slot_requested(slot: int)
 signal reward_requested(option: int)
 signal rune_slot_requested(slot: int)
+signal reroll_requested
 
 var run: Run
 var screen := Control.new()
@@ -45,6 +73,10 @@ var banner: Label
 var fade_rect: ColorRect
 var flash_rect: ColorRect
 var gust_button: Button
+var owned_label: Label
+var level_label: Label
+var card_parts: Array[Dictionary] = []
+var reroll_button: Button
 var _prev_phase := -1
 var _prev_level := -1
 var _prev_wind := 0.0
@@ -59,46 +91,65 @@ func _ready() -> void:
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.theme = _theme()
+	# HUD 貼邊角、中央淨空：左標題 / 中分數主層級 / 右次要狀態，皆半透明面板
 	var top := HBoxContainer.new()
-	_place(top, Rect2(38, 18, 1204, 93))
-	top.add_theme_constant_override("separation", 26)
-	var identity := VBoxContainer.new()
+	_place(top, Rect2(24, 16, 1232, 88))
+	top.add_theme_constant_override("separation", 16)
+	var identity := _panel_box()
+	identity.custom_minimum_size.x = 230
 	top.add_child(identity)
-	var title := _label("風弦", 39, CREAM)
-	identity.add_child(title)
-	identity.add_child(_label("WINDSTRING  /  夜間靶場", 15, MUTED))
-	header = _label("", 29, AMBER)
-	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var identity_box := VBoxContainer.new()
+	identity_box.add_theme_constant_override("separation", 0)
+	identity.add_child(identity_box)
+	identity_box.add_child(_label("風弦", 34, CREAM))
+	identity_box.add_child(_label("WINDSTRING · 夜間靶場", 13, MUTED))
+	var score_panel := _panel_box()
+	score_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(score_panel)
+	var score_box := VBoxContainer.new()
+	score_box.add_theme_constant_override("separation", 0)
+	score_panel.add_child(score_box)
+	level_label = _label("", 15, MUTED)
+	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	score_box.add_child(level_label)
+	header = _label("", 36, AMBER)
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	top.add_child(header)
-	status = _label("", 18, MUTED)
+	score_box.add_child(header)
+	var status_panel := _panel_box()
+	status_panel.custom_minimum_size.x = 350
+	top.add_child(status_panel)
+	status = _label("", 16, MUTED)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	status.custom_minimum_size.x = 335
-	top.add_child(status)
+	status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	status_panel.add_child(status)
 
 	var bottom := HBoxContainer.new()
-	_place(bottom, Rect2(38, 620, 1204, 78))
+	_place(bottom, Rect2(24, 616, 1232, 88))
 	bottom.add_theme_constant_override("separation", 8)
-	footer = _label("", 17, CREAM)
-	footer.custom_minimum_size.x = 300
+	footer = _label("", 15, CREAM)
+	footer.custom_minimum_size.x = 280
 	footer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(footer)
 	gust_button = _button("陣風\nG")
 	gust_button.focus_mode = Control.FOCUS_NONE
-	gust_button.custom_minimum_size = Vector2(92, 65)
+	gust_button.custom_minimum_size = Vector2(84, 72)
 	gust_button.pressed.connect(func() -> void: gust_requested.emit())
 	bottom.add_child(gust_button)
 	_animate_button(gust_button)
-	for slot in Rules.ARROWS:
+	for slot in Rules.ARROWS + 1:
 		var button := _button("")
 		button.toggle_mode = true
 		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(132, 65)
+		button.custom_minimum_size = Vector2(104, 72)
 		button.pressed.connect(func() -> void: slot_requested.emit(slot))
 		bottom.add_child(button)
 		slots.append(button)
 		_animate_button(button)
 
+	var owned_panel := _panel_box()
+	_place(owned_panel, Rect2(24, 564, 760, 30))
+	owned_label = _label("", 14, MUTED)
+	owned_panel.add_child(owned_label)
 	screen.add_child(coin_layer)
 	coin_layer.draw.connect(_draw_hit_feedback)
 	overlay = ColorRect.new()
@@ -110,8 +161,8 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var frame := PanelContainer.new()
 	frame_box = frame
-	var frame_style := _box(Color("#0d1f3c"), Color("#3d6e8f"))
-	frame_style.border_color = Color("#f5c56c")
+	var frame_style := _box(PANEL_SOLID, BORDER)
+	frame_style.border_color = AMBER
 	frame_style.set_border_width(SIDE_TOP, 3)
 	for side in [SIDE_LEFT, SIDE_RIGHT]:
 		frame_style.set_content_margin(side, 34)
@@ -120,14 +171,17 @@ func _ready() -> void:
 	frame.add_theme_stylebox_override("panel", frame_style)
 	center.add_child(frame)
 	panel = VBoxContainer.new()
-	panel.add_theme_constant_override("separation", 14)
-	panel.custom_minimum_size.x = 810
+	panel.add_theme_constant_override("separation", 10)
+	panel.custom_minimum_size.x = 880
 	frame.add_child(panel)
-	progress = _label("", 18, AMBER)
+	progress = _label("", 15, AMBER)
+	progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	panel.add_child(progress)
-	heading = _label("", 42, CREAM)
+	heading = _label("", 40, CREAM)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	panel.add_child(heading)
-	detail = _label("", 21, MUTED)
+	detail = _label("", 18, MUTED)
+	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	panel.add_child(detail)
 	# 結算區：分數跳動累計、星級、風勢結算條、通關各關成績
@@ -157,26 +211,64 @@ func _ready() -> void:
 	results_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	results_box.add_theme_constant_override("separation", 64)
 	settle_box.add_child(results_box)
-	var choices := VBoxContainer.new()
-	choices.add_theme_constant_override("separation", 8)
+	# 直式卡片：頂部標題牌＋圖示窗＋流派標籤＋底部說明框
+	var choices := HBoxContainer.new()
+	choices.alignment = BoxContainer.ALIGNMENT_CENTER
+	choices.add_theme_constant_override("separation", 16)
 	panel.add_child(choices)
-	var reward_icons := [preload("res://assets/art/balloon_gold.png"),
-		preload("res://assets/art/balloon_explosive.png"),
-		preload("res://assets/art/balloon_marked.png")]
 	for category in 3:
 		var choice := _button("")
-		choice.icon = reward_icons[category]
-		choice.expand_icon = true
-		choice.custom_minimum_size.y = 57
-		choice.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		choice.custom_minimum_size = Vector2(272, 296)
 		choice.pressed.connect(func() -> void: _pick_card(category))
 		choices.add_child(choice)
 		rewards.append(choice)
 		_animate_button(choice)
+		var card_box := VBoxContainer.new()
+		card_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		card_box.offset_left = 16
+		card_box.offset_right = -16
+		card_box.offset_top = 14
+		card_box.offset_bottom = -14
+		card_box.add_theme_constant_override("separation", 8)
+		card_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		choice.add_child(card_box)
+		var gem := _label("", 20, AMBER)
+		gem.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		card_box.add_child(gem)
+		var card_title := _label("", 27, CREAM)
+		card_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		card_box.add_child(card_title)
+		var icon_window := PanelContainer.new()
+		icon_window.custom_minimum_size.y = 104
+		icon_window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_box.add_child(icon_window)
+		var icon := TextureRect.new()
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon_window.add_child(icon)
+		var tag := _label("", 15, MUTED)
+		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		card_box.add_child(tag)
+		var desc := _label("", 16, CREAM)
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card_box.add_child(desc)
+		card_parts.append({"gem": gem, "title": card_title, "icon": icon,
+			"window": icon_window, "tag": tag, "desc": desc})
+	reroll_button = _button("重抽（剩 1 次）")
+	reroll_button.custom_minimum_size = Vector2(220, 44)
+	reroll_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	reroll_button.pressed.connect(func() -> void:
+		_represent_cards = true
+		reroll_requested.emit())
+	panel.add_child(reroll_button)
+	_animate_button(reroll_button)
 	var equip_row := HBoxContainer.new()
 	equip_row.add_theme_constant_override("separation", 8)
 	panel.add_child(equip_row)
-	for slot in Rules.ARROWS:
+	for slot in Rules.ARROWS + 1:
 		var button := _button("")
 		button.custom_minimum_size.y = 78
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -185,7 +277,14 @@ func _ready() -> void:
 		rune_slots.append(button)
 		_animate_button(button)
 	start = _button("開始試射")
-	start.custom_minimum_size = Vector2(240, 58)
+	start.custom_minimum_size = Vector2(260, 60)
+	start.add_theme_font_size_override("font_size", 24)
+	var start_style := _box(AMBER, Color("#ffe1a0"))
+	start_style.set_border_width_all(3)
+	start.add_theme_stylebox_override("normal", start_style)
+	start.add_theme_color_override("font_color", INK)
+	start.add_theme_color_override("font_hover_color", INK)
+	start.add_theme_color_override("font_focus_color", INK)
 	start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	start.pressed.connect(func() -> void: start_requested.emit())
 	panel.add_child(start)
@@ -438,8 +537,15 @@ func _process(delta: float) -> void:
 	coin_layer.queue_redraw()
 
 func _draw_hit_feedback() -> void:
+	# 目標進度條（分數面板下）
+	var goal_bar := Rect2(490, 104, 300, 8)
+	coin_layer.draw_rect(goal_bar, Color(0.10, 0.20, 0.36, 0.9), true)
+	coin_layer.draw_rect(goal_bar, BORDER, false, 1.0)
+	var goal_frac := clampf(float(run.live_score()) / Rules.GOALS[run.level], 0.0, 1.0)
+	coin_layer.draw_rect(Rect2(goal_bar.position, Vector2(goal_bar.size.x * goal_frac, goal_bar.size.y)),
+		AMBER, true)
 	# 風勢條：累積 % + 本關即時增益（衰減中）
-	var bar := Rect2(905, 96, 335, 12)
+	var bar := Rect2(928, 108, 300, 10)
 	coin_layer.draw_rect(bar, Color("#0a1a33"), true)
 	coin_layer.draw_rect(bar, Color("#3d6e8f"), false, 2.0)
 	var filled := clampf(run.wind_meter / 100.0, 0.0, 1.0)
@@ -449,13 +555,11 @@ func _draw_hit_feedback() -> void:
 	coin_layer.draw_rect(Rect2(bar.position + Vector2(bar.size.x * filled, 0),
 		Vector2(bar.size.x * gain, bar.size.y)), Color(0.6, 0.95, 1.0, 0.55), true)
 	var wind_tex := preload("res://assets/art/icon_wind.png")
-	coin_layer.draw_texture_rect(wind_tex, Rect2(872, 84, 30, 30), false)
+	coin_layer.draw_texture_rect(wind_tex, Rect2(896, 98, 28, 28), false)
 	var font := header.get_theme_font("font")
 	var font_size := header.get_theme_font_size("font_size")
-	var prefix := "第 %d / %d 關　　" % [run.level + 1, Rules.GOALS.size()]
-	var prefix_width := font.get_string_size(prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var score_width := font.get_string_size(header.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x - prefix_width
-	var viewport_target := header.get_global_transform_with_canvas() * (header.size * 0.5 + Vector2(prefix_width * 0.5, 0))
+	var score_width := font.get_string_size(header.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var viewport_target := header.get_global_transform_with_canvas() * (header.size * 0.5)
 	var target := coin_layer.get_global_transform_with_canvas().affine_inverse() * viewport_target
 	if score_flash > 0.0:
 		var glow := AMBER
@@ -497,13 +601,14 @@ func refresh() -> void:
 	if gust_button != null:
 		gust_button.text = "陣風 %d\nG" % (Rules.GUST_PER_LEVEL if ready else run.gust_charges)
 		gust_button.disabled = not playing or run.gust_charges <= 0
-	header.text = "第 %d / %d 關　　%s / %s 分" % [run.level + 1, Rules.GOALS.size(), Rules.score_text(run.score), Rules.score_text(Rules.GOALS[run.level])]
+	level_label.text = "第 %d / %d 關" % [run.level + 1, Rules.GOALS.size()]
+	header.text = "%s / %s 分" % [Rules.score_text(run.score), Rules.score_text(Rules.GOALS[run.level])]
 	status.text = "氣球剩餘 %02d　·　箭矢 %d / %d　·　陣風 %d（G）　·　風勢 %d%%（本關 +%d%%）" % [
 		Rules.TOTALS[0] if ready else run.field.active.size() + run.field.remaining,
 		Rules.ARROWS if ready else run.quiver.size() - run.quiver.count(-1),
-		Rules.ARROWS, Rules.GUST_PER_LEVEL if ready else run.gust_charges,
+		run.arrow_count(), Rules.GUST_PER_LEVEL if ready else run.gust_charges,
 		roundi(run.wind_meter), roundi(run.current_wind_gain())]
-	var shot_status := "移到氣球即將經過的高度　｜　1–5 選箭"
+	var shot_status := "移到氣球即將經過的高度　｜　1–6 選箭"
 	if run.last_shot >= 0:
 		shot_status = "上一箭 +%s 分" % Rules.score_text(run.last_shot)
 	if not run.shots.is_empty():
@@ -516,6 +621,9 @@ func refresh() -> void:
 		slots[slot].disabled = not playing or kind < 0
 		slots[slot].add_theme_color_override("font_color", AMBER if kind >= 0 and run.slot_runes[slot] >= 0 else CREAM)
 		slots[slot].set_pressed_no_signal(kind >= 0 and slot == run.selected)
+	for slot in slots.size():
+		slots[slot].visible = slot < run.arrow_count()
+	owned_label.text = _owned_summary()
 	if playing:
 		if transitioned:
 			_play_level_intro()
@@ -525,6 +633,8 @@ func refresh() -> void:
 	progress.text = ""
 	progress.visible = choosing or equipping
 	start.visible = not choosing and not equipping
+	reroll_button.visible = choosing_ball and run.rerolls_left > 0
+	reroll_button.text = "重抽（剩 %d 次）" % run.rerolls_left
 	for choice in rewards:
 		choice.visible = choosing
 	for slot in rune_slots.size():
@@ -533,7 +643,7 @@ func refresh() -> void:
 			rune_slots[slot].text = "%02d\n%s" % [slot + 1, _arrow_label(slot)]
 	if run.phase == Run.Phase.READY:
 		heading.text = "風弦"
-		detail.text = "夜間靶場　/　每關五支箭，連過十二關\n\nW/S 或 ↑↓ 移動　｜　左鍵水平射擊　｜　1–5 選箭\n青色 ○ 普通　　金色 ◆ 2 分　　紅色 × 爆裂　　紫色 + 標記 1.5 分"
+		detail.text = "夜間靶場　/　每關五支箭，連過十二關，過關三選一組 build\n\nW/S 或 ↑↓ 移動　｜　左鍵水平射擊　｜　1–6 選箭　｜　G 陣風\n紅色 × 爆裂（爆炸）　　紫色 + 標記（連鎖加分）　　藍色 ≋ 迴風（箭向上偏折）"
 
 		start.text = "開始試射"
 	else:
@@ -544,22 +654,39 @@ func refresh() -> void:
 		if Rules.ARROW_RUNES_ENABLED:
 			detail.text += "　＋　符文 %s" % Rules.score_text(run.rune_score)
 		if choosing_ball:
-			heading.text = "選擇球種"
-			progress.text = "過關整備　／　球池"
-			if Rules.ARROW_RUNES_ENABLED and (run.level + 1) % 2 == 0:
-				progress.text = "整備　01 選球　／　02 選符文　／　03 裝備箭位"
+			heading.text = "風勢滿格！額外選擇" if run.offer_is_wind else "選擇卡牌"
+			progress.text = "風勢獎勵　／　保證稀有" if run.offer_is_wind else "過關整備　／　三選一"
+			detail.text += "\n" + _owned_summary()
 			for option in rewards.size():
-				var kind := option + 1
-				var action := "提高出現率" if run.weights[kind] > 0 else "加入球池"
-				rewards[option].text = "%s　%s　｜　%s　·　%s" % [BALL_SYMBOLS[option],
-					Rules.BALLOON_NAMES[kind], action, BALL_EFFECTS[option]]
-				rewards[option].add_theme_color_override("font_color", Rules.BALLOON_COLORS[kind])
+				if option >= run.offers.size():
+					rewards[option].visible = false
+					continue
+				var card := Cards.by_id(run.offers[option])
+				var arch_name: String = Cards.ARCH_NAMES[card.arch] if card.arch >= 0 else "中立"
+				var suffix := ""
+				if card.rarity == "balloon":
+					suffix = "（已選 %d/%d）" % [run.picks[card.arch], Cards.MAX_BALLOON_PICKS]
+				var parts := card_parts[option]
+				parts.title.text = card.name + suffix
+				parts.title.add_theme_color_override("font_color", Cards.color_of(card))
+				parts.tag.text = "【 %s · %s 】" % [arch_name, Cards.RARITY_NAMES[card.rarity]]
+				parts.tag.add_theme_color_override("font_color",
+					DANGER if card.rarity == "cost" else MUTED)
+				parts.desc.text = card.desc
+				parts.icon.texture = _card_icon(card)
+				# 稀有雙通道：金邊＋寶石；代價紅邊＋紅標籤
+				parts.gem.text = "◆" if card.rarity == "rare" else "◇"
+				parts.gem.add_theme_color_override("font_color",
+					AMBER if card.rarity == "rare" else BORDER)
+				_style_card(rewards[option], card, parts.window)
 		elif choosing_rune:
 			heading.text = "選一枚符文"
 			progress.text = "整備　02 / 03　·　選符文"
 			for option in rewards.size():
-				rewards[option].text = "%02d　%s　｜　%s" % [option + 1, Rules.RUNE_NAMES[option], Rules.RUNE_TEXT[option]]
-				rewards[option].add_theme_color_override("font_color", CREAM)
+				card_parts[option].title.text = Rules.RUNE_NAMES[option]
+				card_parts[option].desc.text = Rules.RUNE_TEXT[option]
+				card_parts[option].tag.text = "【 符文 】"
+				card_parts[option].gem.text = "◇"
 		elif equipping:
 			heading.text = "選擇要裝備的箭位"
 			progress.text = "整備　03 / 03　·　裝備箭位"
@@ -583,6 +710,65 @@ func refresh() -> void:
 			_present_settlement()
 		elif choosing:
 			_pop_cards(0.25)
+
+func _card_icon(card: Dictionary) -> Texture2D:
+	if card.rarity == "balloon":
+		return ARCH_ICONS[card.arch]
+	if card.arch >= 0:
+		return ARCH_FX_ICONS[card.arch]
+	return NEUTRAL_ICONS.get(card.id, ARCH_FX_ICONS[2])
+
+func _style_card(button: Button, card: Dictionary, window: PanelContainer) -> void:
+	# 流派色邊框＋深藍底微染流派色；稀有金邊加粗、代價紅邊；hover 發光
+	var arch_color: Color = Cards.color_of(card)
+	var border := arch_color
+	var width := 3
+	if card.rarity == "rare":
+		border = AMBER
+		width = 5
+	elif card.rarity == "cost":
+		border = DANGER
+		width = 4
+	var bg := PANEL_SOLID.lerp(arch_color, 0.16)
+	var normal := _box(bg, border)
+	normal.set_border_width_all(width)
+	normal.set_corner_radius_all(16)
+	button.add_theme_stylebox_override("normal", normal)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = bg.lerp(arch_color, 0.22)
+	hover.border_color = border.lerp(Color.WHITE, 0.45)
+	hover.shadow_color = Color(arch_color, 0.55)
+	hover.shadow_size = 12
+	button.add_theme_stylebox_override("hover", hover)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = bg.lerp(AMBER, 0.35)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("focus", hover)
+	var window_style := _box(Color(0.03, 0.07, 0.15, 0.85), arch_color)
+	window_style.set_corner_radius_all(12)
+	window.add_theme_stylebox_override("panel", window_style)
+
+func _panel_box() -> PanelContainer:
+	var panel_container := PanelContainer.new()
+	var style := _box(PANEL, BORDER)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(12)
+	for side in [SIDE_LEFT, SIDE_RIGHT]:
+		style.set_content_margin(side, 16)
+	for side in [SIDE_TOP, SIDE_BOTTOM]:
+		style.set_content_margin(side, 8)
+	panel_container.add_theme_stylebox_override("panel", style)
+	panel_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return panel_container
+
+func _owned_summary() -> String:
+	var parts: Array[String] = []
+	for arch in 3:
+		if run.picks[arch] > 0:
+			parts.append("%s×%d" % [Cards.ARCH_NAMES[arch], run.picks[arch]])
+	for id in run.owned_order:
+		parts.append(Cards.by_id(id).name)
+	return "已擁有：" + ("、".join(parts) if not parts.is_empty() else "（尚無）")
 
 func _arrow_label(slot: int) -> String:
 	var rune := run.slot_runes[slot]
@@ -610,24 +796,34 @@ func _button(copy: String) -> Button:
 func _theme() -> Theme:
 	var result := Theme.new()
 	var typeface := FontVariation.new()
-	typeface.base_font = preload("res://assets/NotoSansTC.ttf")
-	typeface.variation_embolden = 0.35
+	typeface.base_font = preload("res://assets/jf-openhuninn.ttf")
+	typeface.variation_embolden = 0.15
 	result.default_font = typeface
 	result.default_font_size = 20
+	# 文字陰影確保深底可讀
+	for type_name in ["Label", "Button"]:
+		result.set_color("font_shadow_color", type_name, Color(0, 0, 0, 0.65))
+		result.set_constant("shadow_offset_x", type_name, 2)
+		result.set_constant("shadow_offset_y", type_name, 2)
 	result.set_color("font_color", "Button", CREAM)
-	result.set_color("font_hover_color", "Button", CREAM)
-	result.set_color("font_pressed_color", "Button", Color("#162622"))
-	result.set_color("font_disabled_color", "Button", MUTED)
-	var normal := _box(Color("#14315e"), Color("#3d6e8f"))
-	normal.content_margin_left = 18
-	normal.content_margin_right = 18
+	result.set_color("font_hover_color", "Button", Color.WHITE)
+	result.set_color("font_pressed_color", "Button", INK)
+	result.set_color("font_disabled_color", "Button", Color(MUTED, 0.45))
+	result.set_color("font_focus_color", "Button", CREAM)
+	# 按鈕三態＋禁用態：normal 深藍 / hover 亮藍金邊發光 / pressed 金底 / disabled 暗淡
+	var normal := _box(PANEL_LIGHT, BORDER)
+	normal.content_margin_left = 16
+	normal.content_margin_right = 16
 	result.set_stylebox("normal", "Button", normal)
 	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color("#1d4a86")
+	hover.bg_color = Color("#24508f")
 	hover.border_color = AMBER
+	hover.shadow_color = Color(AMBER, 0.4)
+	hover.shadow_size = 8
 	result.set_stylebox("hover", "Button", hover)
 	result.set_stylebox("pressed", "Button", _box(AMBER, AMBER))
-	result.set_stylebox("disabled", "Button", _box(Color("#0a1a33"), Color("#24466e")))
+	var disabled := _box(Color(0.04, 0.08, 0.16, 0.7), Color(BORDER, 0.4))
+	result.set_stylebox("disabled", "Button", disabled)
 	var focus := _box(Color.TRANSPARENT, CREAM)
 	focus.set_border_width_all(2)
 	result.set_stylebox("focus", "Button", focus)
@@ -638,5 +834,5 @@ func _box(fill: Color, border: Color) -> StyleBoxFlat:
 	result.bg_color = fill
 	result.border_color = border
 	result.set_border_width_all(2)
-	result.set_corner_radius_all(10)
+	result.set_corner_radius_all(12)
 	return result

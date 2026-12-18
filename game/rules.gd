@@ -23,23 +23,26 @@ const ARROW_FEATHER_WIDTH := 2.0
 const FIRE_INTERVAL := 1.0
 const BALLOON_GROUPS := 4
 const MOVE_SPEED := 340.0
-const BALLOON_NAMES := ["普通球", "金球", "爆裂球", "標記球"]
-const BALLOON_POINTS := [10, 20, 10, 15]
-const BALLOON_WEIGHTS := [6, 0, 0, 0]
+const BALLOON_NAMES := ["普通球", "金球", "爆裂球", "標記球", "迴風球"]
+const BALLOON_POINTS := [10, 20, 8, 15, 16]
+const BALLOON_WEIGHTS := [6.0, 0.0, 0.0, 0.0, 0.0]
 const BALLOON_WEIGHT_STEP := 1
 # 1.0 = 出現率只看基礎權重；舊值 0.5 會讓特殊球自行趨近五成。
 const BALLOON_REPEAT_FACTOR := 1.0
-const BALLOON_COLORS := [Color("#73c5bc"), Color("#f5c56c"), Color("#fa886f"), Color("#cbb0eb")]
+const BALLOON_COLORS := [Color("#73c5bc"), Color("#f5c56c"), Color("#fa886f"), Color("#cbb0eb"), Color("#35c4e8")]
 const RUNE_NAMES := ["鍍金符文", "連鎖符文", "寬刃符文"]
 const RUNE_TEXT := ["這支箭每射破一顆金球多 0.5 分", "這支箭射破至少兩顆球時多 1 分", "擦過氣球邊緣也能射破，較容易連中"]
 const ARCHER_X := 118.0
 const FIELD := Rect2(38, 128, 1204, 474)
-const MARK_BONUS := 3
+const MARK_BONUS := 5
 const GOLD_BONUS := 5
 const CHAIN_BONUS := 10
-const BALLOON_BLAST := 190.0
+const BALLOON_BLAST := 118.0
 # 種類速度個性（px/s）：金球慢、標記快。
-const BALLOON_SPEEDS := [[48.0, 72.0], [40.0, 56.0], [52.0, 68.0], [64.0, 84.0]]
+const BALLOON_SPEEDS := [[48.0, 72.0], [40.0, 56.0], [52.0, 68.0], [64.0, 84.0], [48.0, 64.0]]
+# 迴風：射破迴風球箭向上偏折（垂直速度變化），每箭上限 2 次（無限迴風解除）
+const FOLD_VY := 60.0
+const FOLD_CAP := 2
 const GUST_PER_LEVEL := 1
 const GUST_CAP := 2
 # 風勢累積條：計時停在達標瞬間（箭照常飛完結算），依「基準時間 - 達標用時」增加，滿 100 額外送一次三選一並歸零。
